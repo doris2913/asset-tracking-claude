@@ -6,41 +6,43 @@ import { parseStockSymbol } from '@/utils/calculations';
 // Yahoo Finance query endpoint (v8 chart API)
 const YAHOO_FINANCE_BASE = 'https://query1.finance.yahoo.com/v8/finance/chart';
 
-// Free CORS proxy services (fallback chain) - Updated 2024
-// These proxies help bypass CORS restrictions for client-side requests
-const DEFAULT_CORS_PROXIES = [
-  '', // Try direct first (works in some environments like localhost)
+// Free public CORS proxies, used only as a fallback.
+// They are often slow, rate-limited or shut down, so the recommended setup is
+// your own Cloudflare Worker (see docs/cloudflare-worker-proxy.js), entered in Settings.
+// corsproxy.io is not listed: its free plan only works for development (localhost),
+// and proxy.cors.sh requires an API key.
+const PUBLIC_CORS_PROXIES = [
   'https://api.allorigins.win/raw?url=',
-  'https://corsproxy.io/?',
-  'https://proxy.cors.sh/',
   'https://thingproxy.freeboard.io/fetch/',
 ];
+
+const PROXY_TIMEOUT_MS = 8000;
+const LAST_GOOD_PROXY_KEY = 'asset-tracker-last-good-proxy';
 
 // Store custom proxy URL (can be set from settings)
 let customCorsProxy: string | null = null;
 
+// Normalize a user-entered proxy URL so the encoded target can be appended.
+export function normalizeProxyUrl(proxyUrl: string): string {
+  let url = proxyUrl.trim();
+  if (url.endsWith('/')) {
+    url = url.slice(0, -1);
+  }
+  if (url.endsWith('?url=') || url.endsWith('&url=')) {
+    return url;
+  }
+  if (url.endsWith('?')) {
+    return `${url}url=`;
+  }
+  if (url.includes('?')) {
+    return `${url}&url=`;
+  }
+  return `${url}/?url=`;
+}
+
 // Set custom CORS proxy (e.g., from Cloudflare Worker)
 export function setCustomCorsProxy(proxyUrl: string | undefined) {
-  if (proxyUrl && proxyUrl.trim()) {
-    // Normalize proxy URL - ensure it ends with ?url= for query parameter style
-    let url = proxyUrl.trim();
-    // Remove trailing slash if present
-    if (url.endsWith('/')) {
-      url = url.slice(0, -1);
-    }
-    // Add ?url= if not present
-    if (!url.endsWith('?url=') && !url.includes('?')) {
-      url = `${url}/?url=`;
-    } else if (url.endsWith('?')) {
-      url = `${url}url=`;
-    } else if (!url.endsWith('?url=')) {
-      url = `${url}&url=`;
-    }
-    customCorsProxy = url;
-    console.log('[Yahoo Finance] Custom CORS proxy set:', customCorsProxy);
-  } else {
-    customCorsProxy = null;
-  }
+  customCorsProxy = proxyUrl && proxyUrl.trim() ? normalizeProxyUrl(proxyUrl) : null;
 }
 
 // Get current custom proxy (for debugging)
@@ -48,13 +50,47 @@ export function getCustomCorsProxy(): string | null {
   return customCorsProxy;
 }
 
-// Get current CORS proxies (custom first if set)
-function getCorsProxies(): string[] {
-  if (customCorsProxy) {
-    // If custom proxy is set, try it first, then fall back to defaults
-    return [customCorsProxy, ...DEFAULT_CORS_PROXIES];
+// Direct requests to Yahoo are blocked by CORS on a deployed site,
+// so only try them during local development.
+function isLocalhost(): boolean {
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname;
+  return host === 'localhost' || host === '127.0.0.1';
+}
+
+function getLastGoodProxy(): string | null {
+  try {
+    return typeof window !== 'undefined' ? window.sessionStorage.getItem(LAST_GOOD_PROXY_KEY) : null;
+  } catch {
+    return null;
   }
-  return DEFAULT_CORS_PROXIES;
+}
+
+function setLastGoodProxy(proxy: string) {
+  try {
+    if (typeof window !== 'undefined') window.sessionStorage.setItem(LAST_GOOD_PROXY_KEY, proxy);
+  } catch {
+    // ignore (private mode etc.)
+  }
+}
+
+// Order: custom proxy, then direct (localhost only), then public proxies with the
+// one that worked last time in this session first.
+export function getProxyOrder(): string[] {
+  const order: string[] = [];
+  if (customCorsProxy) order.push(customCorsProxy);
+  if (isLocalhost()) order.push('');
+
+  const publicProxies = [...PUBLIC_CORS_PROXIES];
+  const lastGood = getLastGoodProxy();
+  if (lastGood && publicProxies.includes(lastGood)) {
+    publicProxies.splice(publicProxies.indexOf(lastGood), 1);
+    publicProxies.unshift(lastGood);
+  }
+  for (const p of publicProxies) {
+    if (!order.includes(p)) order.push(p);
+  }
+  return order;
 }
 
 // Track which proxy was used for the last successful request
@@ -68,42 +104,35 @@ export function getLastUsedProxy(): string {
   return 'Public Proxy';
 }
 
-// Try fetching with different methods until one works
-async function fetchWithProxy(targetUrl: string): Promise<Response> {
+// Fetch JSON through the proxy chain. A proxy only counts as working when it
+// returns valid JSON: some return an HTML error page with status 200.
+async function fetchJsonWithProxy<T>(targetUrl: string): Promise<T> {
   let lastError: Error | null = null;
-  const proxies = getCorsProxies();
 
-  for (let i = 0; i < proxies.length; i++) {
-    const proxy = proxies[i];
-    const proxyName = proxy === '' ? 'direct' : (proxy === customCorsProxy ? 'custom proxy' : `public proxy ${i}`);
+  for (const proxy of getProxyOrder()) {
+    const url = proxy ? `${proxy}${encodeURIComponent(targetUrl)}` : targetUrl;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), PROXY_TIMEOUT_MS);
 
     try {
-      const url = proxy ? `${proxy}${encodeURIComponent(targetUrl)}` : targetUrl;
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 8000); // 8 second timeout
-
-      console.log(`[Yahoo Finance] Trying ${proxyName}...`);
-
       const response = await fetch(url, {
         signal: controller.signal,
-        headers: proxy ? {} : {
-          'Accept': 'application/json',
-        },
+        headers: proxy ? {} : { Accept: 'application/json' },
       });
-
-      clearTimeout(timeoutId);
-
-      if (response.ok) {
-        lastUsedProxy = proxy;
-        console.log(`[Yahoo Finance] Success with ${proxyName}`);
-        return response;
-      } else {
-        console.log(`[Yahoo Finance] ${proxyName} returned status ${response.status}`);
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
       }
+      const text = await response.text();
+      const data = JSON.parse(text) as T;
+
+      lastUsedProxy = proxy;
+      if (proxy && proxy !== customCorsProxy) setLastGoodProxy(proxy);
+      return data;
     } catch (error) {
-      console.log(`[Yahoo Finance] ${proxyName} failed:`, (error as Error).message);
-      lastError = error as Error;
-      continue;
+      lastError = error instanceof Error ? error : new Error(String(error));
+      console.warn(`[Yahoo Finance] ${proxy || 'direct'} failed: ${lastError.message}`);
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 
@@ -146,8 +175,7 @@ export async function fetchStockQuote(symbol: string): Promise<StockQuote | null
     const { cleanSymbol } = parseStockSymbol(symbol);
     const targetUrl = `${YAHOO_FINANCE_BASE}/${cleanSymbol}`;
 
-    const response = await fetchWithProxy(targetUrl);
-    const data: YahooFinanceResponse = await response.json();
+    const data = await fetchJsonWithProxy<YahooFinanceResponse>(targetUrl);
 
     if (data.chart?.error || !data.chart?.result?.[0]) {
       console.error('Yahoo Finance error:', data.chart?.error);
@@ -216,8 +244,7 @@ export async function fetchExchangeRate(): Promise<number | null> {
     // Use Yahoo Finance to get USD/TWD exchange rate
     const targetUrl = `${YAHOO_FINANCE_BASE}/USDTWD=X`;
 
-    const response = await fetchWithProxy(targetUrl);
-    const data: YahooFinanceResponse = await response.json();
+    const data = await fetchJsonWithProxy<YahooFinanceResponse>(targetUrl);
 
     if (data.chart?.error || !data.chart?.result?.[0]) {
       console.error('Failed to fetch exchange rate');
@@ -238,8 +265,7 @@ export async function fetchStockQuoteWithMA(symbol: string): Promise<StockPriceW
     // Request 1 year of daily data
     const targetUrl = `${YAHOO_FINANCE_BASE}/${cleanSymbol}?interval=1d&range=1y`;
 
-    const response = await fetchWithProxy(targetUrl);
-    const data: YahooFinanceResponse = await response.json();
+    const data = await fetchJsonWithProxy<YahooFinanceResponse>(targetUrl);
 
     if (data.chart?.error || !data.chart?.result?.[0]) {
       console.error('Yahoo Finance error:', data.chart?.error);
