@@ -22,6 +22,9 @@ import {
 } from '@/utils/calculations';
 import { savePreviousCopy, getPreviousCopy, clearPreviousCopy } from '@/lib/backup';
 
+// Settings that hold personal API keys; never written into exported backups.
+const SECRET_SETTING_KEYS = ['alphaVantageApiKey', 'finnhubApiKey', 'fmpApiKey'] as const;
+
 const STORAGE_KEY = 'asset-tracker-data';
 
 export function useAssetData() {
@@ -292,8 +295,12 @@ export function useAssetData() {
   );
 
   // Export data as JSON
+  // Export data as JSON. API keys stay on this device: they are left out of
+  // backup files (which may be shared or uploaded) and kept on import.
   const exportData = useCallback((): string => {
-    return JSON.stringify(data, null, 2);
+    const settings = { ...data.settings };
+    for (const key of SECRET_SETTING_KEYS) delete settings[key];
+    return JSON.stringify({ ...data, settings }, null, 2);
   }, [data]);
 
   // True when there is anything worth keeping before it gets replaced
@@ -315,7 +322,11 @@ export function useAssetData() {
         if (hasData && !savePreviousCopy(JSON.stringify(data), 'import')) {
           throw new Error('Could not keep a copy of the current data');
         }
-        setData(imported);
+        const settings = { ...imported.settings };
+        for (const key of SECRET_SETTING_KEYS) {
+          if (!settings[key] && data.settings[key]) settings[key] = data.settings[key];
+        }
+        setData({ ...imported, settings });
         return true;
       } catch (error) {
         console.error('Failed to import data:', error);
