@@ -19,6 +19,7 @@ export interface Asset {
   currency: Currency;
   symbol?: string;           // Stock symbol for automatic price fetching (e.g., "AAPL", "0050.TW")
   shares?: number;           // Number of shares (for stocks)
+  expectedReturn?: number;   // Expected annual return rate in percentage (e.g., 7 for 7%)
   notes?: string;            // Optional notes
   lastUpdated: string;       // ISO date string
 }
@@ -58,6 +59,7 @@ export interface AppData {
   snapshots: Snapshot[];
   settings: AppSettings;
   stockPrices: Record<string, StockPrice>;  // Stock prices with MAs
+  stockSplitEvents: StockSplitEvent[];      // Stock split history log
   version: string;           // Data schema version for migrations
 }
 
@@ -78,6 +80,19 @@ export interface AppSettings {
   alphaVantageApiKey?: string;  // Alpha Vantage API key (optional)
   finnhubApiKey?: string;  // Finnhub API key (optional)
   fmpApiKey?: string;  // Financial Modeling Prep API key (optional)
+  customCorsProxy?: string;  // Custom CORS proxy URL (e.g., Cloudflare Worker)
+  dropboxAppKey?: string;  // Deprecated: Dropbox Saver removed (it cannot save browser-generated files). Kept so old backups still load.
+}
+
+// Stock split event record
+export interface StockSplitEvent {
+  id: string;
+  symbol: string;             // Stock symbol (e.g., "AAPL", "2330.TW")
+  assetName: string;          // Asset name at the time of split
+  date: string;               // ISO date string (YYYY-MM-DD) when split was applied
+  ratio: number;              // Split ratio (e.g., 4 means 4-for-1 split; 0.5 means 1-for-2 reverse split)
+  sharesBefore: number;       // Shares before split
+  sharesAfter: number;        // Shares after split
 }
 
 // Stock quote from Yahoo Finance
@@ -148,5 +163,6 @@ export const DEFAULT_APP_DATA: AppData = {
     exchangeRate: DEFAULT_EXCHANGE_RATE,
   },
   stockPrices: {},
+  stockSplitEvents: [],
   version: '1.0.0',
 };

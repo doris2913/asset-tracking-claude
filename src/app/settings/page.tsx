@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Navigation from '@/components/Navigation';
 import ImportExport from '@/components/ImportExport';
@@ -22,6 +22,7 @@ export default function SettingsPage() {
     exportData,
     importData,
     clearAllData,
+    restorePreviousData,
     isLoaded,
   } = useAssetData();
 
@@ -39,9 +40,30 @@ export default function SettingsPage() {
   const [alphaVantageApiKey, setAlphaVantageApiKey] = useState(settings.alphaVantageApiKey || '');
   const [finnhubApiKey, setFinnhubApiKey] = useState(settings.finnhubApiKey || '');
   const [fmpApiKey, setFmpApiKey] = useState(settings.fmpApiKey || '');
+  const [customCorsProxy, setCustomCorsProxy] = useState(settings.customCorsProxy || '');
   const [cacheStats, setCacheStats] = useState(getCacheStats());
   const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
   const [isTesting, setIsTesting] = useState(false);
+
+  // Sync local state with settings from localStorage when they change
+  useEffect(() => {
+    if (isLoaded) {
+      setSnapshotInterval(settings.snapshotIntervalDays);
+      setDefaultCurrency(settings.defaultCurrency);
+      setStockDataSource(settings.stockDataSource || 'yahoo');
+      setAlphaVantageApiKey(settings.alphaVantageApiKey || '');
+      setFinnhubApiKey(settings.finnhubApiKey || '');
+      setFmpApiKey(settings.fmpApiKey || '');
+      setCustomCorsProxy(settings.customCorsProxy || '');
+    }
+  }, [isLoaded, settings]);
+
+  // Sync exchange rate from currentAssets
+  useEffect(() => {
+    if (isLoaded) {
+      setExchangeRate(currentAssets.exchangeRate);
+    }
+  }, [isLoaded, currentAssets.exchangeRate]);
 
   const handleSaveSettings = () => {
     updateSettings({
@@ -52,6 +74,7 @@ export default function SettingsPage() {
       alphaVantageApiKey: alphaVantageApiKey || undefined,
       finnhubApiKey: finnhubApiKey || undefined,
       fmpApiKey: fmpApiKey || undefined,
+      customCorsProxy: customCorsProxy || undefined,
     });
     updateExchangeRate(exchangeRate);
     setThemeId(selectedChartTheme);
@@ -67,7 +90,7 @@ export default function SettingsPage() {
     const apiKey = stockDataSource === 'alphavantage' ? alphaVantageApiKey :
                    stockDataSource === 'finnhub' ? finnhubApiKey :
                    stockDataSource === 'fmp' ? fmpApiKey : undefined;
-    const result = await testApiConnection(stockDataSource, apiKey);
+    const result = await testApiConnection(stockDataSource, apiKey, customCorsProxy || undefined);
     setTestResult(result);
     setIsTesting(false);
   };
@@ -383,6 +406,22 @@ export default function SettingsPage() {
                 </div>
               )}
 
+              {stockDataSource === 'yahoo' && (
+                <div className="mt-4 p-3 bg-blue-50 dark:bg-blue-900/20 rounded-lg">
+                  <label className="label">{t.settings.customCorsProxy}</label>
+                  <input
+                    type="text"
+                    value={customCorsProxy}
+                    onChange={(e) => setCustomCorsProxy(e.target.value)}
+                    placeholder={t.settings.customCorsProxyPlaceholder}
+                    className="input"
+                  />
+                  <p className="text-xs text-gray-500 mt-1">
+                    {t.settings.customCorsProxyHint}
+                  </p>
+                </div>
+              )}
+
               <div className="mt-4">
                 <button
                   onClick={handleTestConnection}
@@ -455,6 +494,7 @@ export default function SettingsPage() {
             onExport={exportData}
             onImport={importData}
             onClear={clearAllData}
+            onRestorePrevious={restorePreviousData}
           />
         </div>
 

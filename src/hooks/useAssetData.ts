@@ -10,6 +10,7 @@ import {
   CurrentAssets,
   AppSettings,
   StockPrice,
+  StockSplitEvent,
 } from '@/types';
 import {
   generateId,
@@ -19,6 +20,7 @@ import {
   getLatestSnapshotDate,
   createSnapshot,
 } from '@/utils/calculations';
+import { savePreviousCopy, getPreviousCopy, clearPreviousCopy } from '@/lib/backup';
 
 const STORAGE_KEY = 'asset-tracker-data';
 
@@ -182,6 +184,55 @@ export function useAssetData() {
     [setData]
   );
 
+  // Apply a stock split: update current shares and record the event with split date.
+  // Snapshots and cached prices are NOT modified — the dashboard uses split events
+  // to compute effective shares at chart calculation time.
+  const applyStockSplit = useCallback(
+    (assetId: string, ratio: number, splitDate: string) => {
+      setData((prev) => {
+        const asset = prev.currentAssets.assets.find((a) => a.id === assetId);
+        if (!asset || !asset.shares || !asset.symbol) return prev;
+
+        const sharesBefore = asset.shares;
+        const sharesAfter = sharesBefore * ratio;
+
+        // Only update current asset shares
+        const updatedAssets = prev.currentAssets.assets.map((a) => {
+          if (a.id === assetId) {
+            return {
+              ...a,
+              shares: sharesAfter,
+              lastUpdated: new Date().toISOString(),
+            };
+          }
+          return a;
+        });
+
+        // Record the split event (date = actual stock split date, not today)
+        const splitEvent: StockSplitEvent = {
+          id: generateId(),
+          symbol: asset.symbol,
+          assetName: asset.name,
+          date: splitDate,
+          ratio,
+          sharesBefore,
+          sharesAfter,
+        };
+
+        return {
+          ...prev,
+          currentAssets: {
+            ...prev.currentAssets,
+            assets: updatedAssets,
+            lastModified: new Date().toISOString(),
+          },
+          stockSplitEvents: [...(prev.stockSplitEvents || []), splitEvent],
+        };
+      });
+    },
+    [setData]
+  );
+
   // Create a manual snapshot
   const createManualSnapshot = useCallback(
     (notes?: string) => {
@@ -245,7 +296,11 @@ export function useAssetData() {
     return JSON.stringify(data, null, 2);
   }, [data]);
 
-  // Import data from JSON
+  // True when there is anything worth keeping before it gets replaced
+  const hasData = data.currentAssets.assets.length > 0 || data.snapshots.length > 0;
+
+  // Import data from JSON. Keeps a copy of the current data first so the
+  // import can be undone; if no copy can be kept, nothing is changed.
   const importData = useCallback(
     (jsonString: string): boolean => {
       try {
@@ -254,6 +309,12 @@ export function useAssetData() {
         if (!imported.currentAssets || !imported.snapshots || !imported.settings) {
           throw new Error('Invalid data format');
         }
+        if (!Array.isArray(imported.currentAssets.assets) || !Array.isArray(imported.snapshots)) {
+          throw new Error('Invalid data format');
+        }
+        if (hasData && !savePreviousCopy(JSON.stringify(data), 'import')) {
+          throw new Error('Could not keep a copy of the current data');
+        }
         setData(imported);
         return true;
       } catch (error) {
@@ -261,12 +322,31 @@ export function useAssetData() {
         return false;
       }
     },
-    [setData]
+    [setData, data, hasData]
   );
 
-  // Clear all data
-  const clearAllData = useCallback(() => {
+  // Clear all data (a copy is kept so it can be undone)
+  const clearAllData = useCallback((): boolean => {
+    if (hasData && !savePreviousCopy(JSON.stringify(data), 'clear')) {
+      return false;
+    }
     setData(DEFAULT_APP_DATA);
+    return true;
+  }, [setData, data, hasData]);
+
+  // Restore the copy kept before the last import / clear
+  const restorePreviousData = useCallback((): boolean => {
+    const copy = getPreviousCopy();
+    if (!copy) return false;
+    try {
+      const restored = JSON.parse(copy.data) as AppData;
+      setData(restored);
+      clearPreviousCopy();
+      return true;
+    } catch (error) {
+      console.error('Failed to restore previous data:', error);
+      return false;
+    }
   }, [setData]);
 
   // Calculate totals
@@ -291,6 +371,10 @@ export function useAssetData() {
     totalTWD,
     totalUSD,
 
+    // Stock split
+    stockSplitEvents: data.stockSplitEvents || [],
+    applyStockSplit,
+
     // Asset operations
     addAsset,
     updateAsset,
@@ -310,5 +394,6 @@ export function useAssetData() {
     exportData,
     importData,
     clearAllData,
+    restorePreviousData,
   };
 }

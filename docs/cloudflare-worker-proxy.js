@@ -1,0 +1,101 @@
+/**
+ * Cloudflare Worker CORS Proxy（給資產追蹤網站抓股價用）
+ *
+ * 部署步驟：
+ * 1. 到 https://dash.cloudflare.com/ 註冊或登入（免費方案即可）
+ * 2. 左側選 Workers & Pages → Create → Create Worker，取個名字後按 Deploy
+ * 3. 按 Edit code，把這整個檔案的內容貼上，取代原本的程式，再按 Deploy
+ * 4. 複製 Worker 網址，例如 https://asset-proxy.你的帳號.workers.dev
+ * 5. 到資產網站的「設定」→ 自訂 CORS Proxy，貼上這個網址並儲存
+ * 6. 按「測試連線」確認可以抓到 AAPL 的股價
+ *
+ * 免費額度：每天 100,000 次請求，個人使用綽綽有餘。
+ *
+ * 安全性：
+ * - 只轉送到下面列出的 API 主機（完全相符才算，避免仿冒網域）
+ * - 只接受來自 ALLOWED_ORIGINS 的網頁呼叫，別的網站不能拿你的額度去用
+ * - 只允許 GET
+ */
+
+// 允許呼叫這個 Worker 的網站。如果網站網址不同，改這裡。
+const ALLOWED_ORIGINS = [
+  'https://doris2913.github.io',
+  'http://localhost:3000',
+];
+
+// 允許轉送的目標主機（必須完全相符）
+const ALLOWED_HOSTS = [
+  'query1.finance.yahoo.com',
+  'query2.finance.yahoo.com',
+  'www.alphavantage.co',
+  'finnhub.io',
+  'financialmodelingprep.com',
+];
+
+// 成功的回應快取幾秒（同一檔股票短時間內重複查詢時，不必每次都打到 Yahoo）
+const CACHE_SECONDS = 300;
+
+function corsHeaders(origin) {
+  return {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Methods': 'GET, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Accept',
+    'Access-Control-Max-Age': '86400',
+    Vary: 'Origin',
+  };
+}
+
+export default {
+  async fetch(request) {
+    const origin = request.headers.get('Origin') || '';
+    const allowedOrigin = ALLOWED_ORIGINS.includes(origin);
+
+    if (!allowedOrigin) {
+      return new Response('Origin not allowed', { status: 403 });
+    }
+
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: corsHeaders(origin) });
+    }
+
+    if (request.method !== 'GET') {
+      return new Response('Method not allowed', { status: 405, headers: corsHeaders(origin) });
+    }
+
+    const targetUrl = new URL(request.url).searchParams.get('url');
+    if (!targetUrl) {
+      return new Response('Missing url parameter', { status: 400, headers: corsHeaders(origin) });
+    }
+
+    let target;
+    try {
+      target = new URL(targetUrl);
+    } catch {
+      return new Response('Invalid url', { status: 400, headers: corsHeaders(origin) });
+    }
+
+    if (target.protocol !== 'https:' || !ALLOWED_HOSTS.includes(target.hostname)) {
+      return new Response('Domain not allowed', { status: 403, headers: corsHeaders(origin) });
+    }
+
+    try {
+      const upstream = await fetch(target.toString(), {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+          Accept: 'application/json',
+        },
+        cf: { cacheTtl: CACHE_SECONDS, cacheEverything: true },
+      });
+
+      const headers = new Headers(upstream.headers);
+      for (const [key, value] of Object.entries(corsHeaders(origin))) {
+        headers.set(key, value);
+      }
+      headers.delete('Set-Cookie');
+
+      return new Response(upstream.body, { status: upstream.status, headers });
+    } catch (error) {
+      return new Response(`Proxy error: ${error.message}`, { status: 502, headers: corsHeaders(origin) });
+    }
+  },
+};

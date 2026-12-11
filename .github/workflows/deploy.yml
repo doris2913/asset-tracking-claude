@@ -2,7 +2,10 @@ name: Deploy to GitHub Pages
 
 on:
   push:
-    branches: [release/mobile]
+    # main is the source of truth. release/mobile stays listed only so the site
+    # keeps deploying until the GitHub Pages environment allows main
+    # (see README "Deployment"); remove it once main deploys successfully.
+    branches: [main, release/mobile]
   workflow_dispatch:
 
 permissions:

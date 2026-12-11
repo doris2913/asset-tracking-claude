@@ -1,7 +1,7 @@
 'use client';
 
 import { Asset, AssetType } from '@/types';
-import { formatCurrency } from '@/utils/calculations';
+import { formatCurrency, getEffectiveValue } from '@/utils/calculations';
 import { useI18n } from '@/i18n';
 
 const ASSET_TYPE_ICONS: Record<AssetType, string> = {
@@ -17,9 +17,10 @@ interface AssetListProps {
   assets: Asset[];
   onEdit: (asset: Asset) => void;
   onDelete: (id: string) => void;
+  onStockSplit?: (asset: Asset) => void;
 }
 
-export default function AssetList({ assets, onEdit, onDelete }: AssetListProps) {
+export default function AssetList({ assets, onEdit, onDelete, onStockSplit }: AssetListProps) {
   const { t } = useI18n();
 
   if (assets.length === 0) {
@@ -82,9 +83,14 @@ export default function AssetList({ assets, onEdit, onDelete }: AssetListProps) 
                     )}
                   </div>
                   <div className="text-right">
-                    <div className="font-semibold text-lg text-gray-900 dark:text-gray-100">
-                      {formatCurrency(asset.value, asset.currency)}
+                    <div className={`font-semibold text-lg ${asset.type === 'liability' ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-gray-100'}`}>
+                      {formatCurrency(getEffectiveValue(asset), asset.currency)}
                     </div>
+                    {asset.expectedReturn !== undefined && asset.expectedReturn !== 0 && (
+                      <div className="text-sm text-gray-500 dark:text-gray-400">
+                        🎯 {asset.expectedReturn >= 0 ? '+' : ''}{asset.expectedReturn}%
+                      </div>
+                    )}
                     <div className="flex space-x-2 mt-2">
                       <button
                         onClick={() => onEdit(asset)}
@@ -92,6 +98,14 @@ export default function AssetList({ assets, onEdit, onDelete }: AssetListProps) 
                       >
                         {t.common.edit}
                       </button>
+                      {onStockSplit && asset.shares && asset.symbol && (
+                        <button
+                          onClick={() => onStockSplit(asset)}
+                          className="text-sm text-purple-600 hover:text-purple-800 dark:text-purple-400"
+                        >
+                          {t.stockSplit.split}
+                        </button>
+                      )}
                       <button
                         onClick={() => {
                           if (confirm(t.assets.confirmDelete)) {
