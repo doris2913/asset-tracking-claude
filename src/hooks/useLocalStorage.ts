@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 
+export const STORAGE_ERROR_EVENT = 'local-storage-error';
+
 export function useLocalStorage<T>(key: string, initialValue: T): [T, (value: T | ((prev: T) => T)) => void] {
   // State to store our value
   const [storedValue, setStoredValue] = useState<T>(initialValue);
@@ -79,9 +81,11 @@ export function useLocalStorage<T>(key: string, initialValue: T): [T, (value: T 
   // Return a wrapped version of useState's setter function that persists to localStorage
   const setValue = useCallback(
     (value: T | ((prev: T) => T)) => {
+      let valueToStoreForError: T | undefined;
       try {
         // Use ref to get the latest value for functional updates
         const valueToStore = value instanceof Function ? value(storedValueRef.current) : value;
+        valueToStoreForError = valueToStore;
 
         // Update both state and ref
         setStoredValue(valueToStore);
@@ -97,6 +101,19 @@ export function useLocalStorage<T>(key: string, initialValue: T): [T, (value: T 
         }
       } catch (error) {
         console.error(`Error setting localStorage key "${key}":`, error);
+        // The change is visible on screen but was NOT saved. Tell the user so
+        // they can export a backup before closing the page.
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(
+            new CustomEvent(STORAGE_ERROR_EVENT, {
+              detail: {
+                key,
+                message: error instanceof Error ? error.message : String(error),
+                value: JSON.stringify(valueToStoreForError),
+              },
+            })
+          );
+        }
       }
     },
     [key]

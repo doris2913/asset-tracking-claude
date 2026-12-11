@@ -81,7 +81,7 @@ export interface AppSettings {
   finnhubApiKey?: string;  // Finnhub API key (optional)
   fmpApiKey?: string;  // Financial Modeling Prep API key (optional)
   customCorsProxy?: string;  // Custom CORS proxy URL (e.g., Cloudflare Worker)
-  dropboxAppKey?: string;  // Dropbox App Key for Saver integration (optional)
+  dropboxAppKey?: string;  // Deprecated: Dropbox Saver removed (it cannot save browser-generated files). Kept so old backups still load.
 }
 
 // Stock split event record

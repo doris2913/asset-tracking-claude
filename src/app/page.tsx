@@ -9,6 +9,7 @@ import AllocationComparisonChart from '@/components/AllocationComparisonChart';
 import AllocationAdjustmentRecommendation from '@/components/AllocationAdjustmentRecommendation';
 import AssetGrowthAnalysis from '@/components/AssetGrowthAnalysis';
 import SummaryCard from '@/components/SummaryCard';
+import { BackupReminder } from '@/components/DataSafety';
 import { useAssetData } from '@/hooks/useAssetData';
 import { fetchMultipleStockPrices, API_SOURCE_CONFIG, ProgressCallback } from '@/lib/stockPriceManager';
 import { useI18n } from '@/i18n';
@@ -443,6 +444,8 @@ export default function DashboardPage() {
       <Navigation />
 
       <main className="max-w-7xl mx-auto px-4 py-8">
+        <BackupReminder hasData={currentAssets.assets.length > 0 || snapshots.length > 0} />
+
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 mb-8">
           <div>
