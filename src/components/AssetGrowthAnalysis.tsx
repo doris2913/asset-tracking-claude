@@ -1,191 +1,23 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { Snapshot, Currency, Asset } from '@/types';
-import { formatCurrency, toTWD, toUSD } from '@/utils/calculations';
+import { Snapshot, Currency, StockSplitEvent } from '@/types';
+import { formatCurrency } from '@/utils/calculations';
+import { analyzeGrowthBetweenSnapshots, GrowthBreakdown } from '@/utils/growthAnalysis';
 import { useI18n } from '@/i18n';
+
+const NO_SPLITS: StockSplitEvent[] = [];
 
 interface AssetGrowthAnalysisProps {
   snapshots: Snapshot[];
   currency: Currency;
-}
-
-interface GrowthBreakdown {
-  period: string;
-  startDate: string;
-  endDate: string;
-  startValue: number;
-  endValue: number;
-  totalGrowth: number;
-  newCapital: number;
-  investmentReturns: number;
-  newCapitalPercentage: number;
-  investmentReturnsPercentage: number;
-}
-
-function analyzeGrowthBetweenSnapshots(
-  startSnapshot: Snapshot,
-  endSnapshot: Snapshot,
-  currency: Currency
-): GrowthBreakdown {
-  const startValue = currency === 'TWD' ? startSnapshot.totalValueTWD : startSnapshot.totalValueUSD;
-  const endValue = currency === 'TWD' ? endSnapshot.totalValueTWD : endSnapshot.totalValueUSD;
-  const totalGrowth = endValue - startValue;
-
-  // Build maps of assets by symbol/name for comparison
-  const startAssetMap = new Map<string, Asset>();
-  const endAssetMap = new Map<string, Asset>();
-
-  startSnapshot.assets.forEach(asset => {
-    const key = asset.symbol || asset.name;
-    startAssetMap.set(key, asset);
-  });
-
-  endSnapshot.assets.forEach(asset => {
-    const key = asset.symbol || asset.name;
-    endAssetMap.set(key, asset);
-  });
-
-  let newCapital = 0;
-  let investmentReturns = 0;
-
-  // Helper function to get value in target currency
-  const getValue = (asset: Asset, exchangeRate: number) => {
-    return currency === 'TWD'
-      ? toTWD(asset.value, asset.currency, exchangeRate)
-      : toUSD(asset.value, asset.currency, exchangeRate);
-  };
-
-  // Analyze each asset in end snapshot
-  endAssetMap.forEach((endAsset, key) => {
-    const startAsset = startAssetMap.get(key);
-    const endAssetValue = getValue(endAsset, endSnapshot.exchangeRate);
-
-    if (!startAsset) {
-      // New asset - all value is new capital
-      newCapital += endAssetValue;
-    } else {
-      const startAssetValue = getValue(startAsset, startSnapshot.exchangeRate);
-
-      // Check if it's a stock with shares
-      if (endAsset.type === 'stock_tw' || endAsset.type === 'stock_us') {
-        const startShares = startAsset.shares || 0;
-        const endShares = endAsset.shares || 0;
-        const sharesDiff = endShares - startShares;
-
-        if (sharesDiff !== 0 && startShares > 0 && endShares > 0) {
-          // Calculate price per share at START and END periods
-          const pricePerShareStart = startAsset.value / startShares;
-          const pricePerShareEnd = endAsset.value / endShares;
-
-          // Use AVERAGE of start and end price for new capital estimation
-          // This is more accurate for dollar-cost averaging (定期定額) investments
-          const avgPricePerShare = (pricePerShareStart + pricePerShareEnd) / 2;
-
-          // New capital from buying/selling shares (estimated at average price)
-          const capitalFromShares = sharesDiff * (currency === 'TWD'
-            ? toTWD(avgPricePerShare, startAsset.currency, (startSnapshot.exchangeRate + endSnapshot.exchangeRate) / 2)
-            : toUSD(avgPricePerShare, startAsset.currency, (startSnapshot.exchangeRate + endSnapshot.exchangeRate) / 2));
-
-          if (sharesDiff > 0) {
-            newCapital += capitalFromShares;
-          } else {
-            // Selling shares - reduce new capital (or could be considered withdrawal)
-            newCapital += capitalFromShares;
-          }
-
-          // Investment return = total value change - new capital contribution
-          // This captures price appreciation on all shares (both old and newly bought)
-          const valueDiff = endAssetValue - startAssetValue;
-          investmentReturns += valueDiff - capitalFromShares;
-        } else if (startShares === 0 && endShares > 0) {
-          // New stock position - all value is new capital
-          newCapital += endAssetValue;
-        } else {
-          // Same number of shares - all difference is investment returns (price change)
-          investmentReturns += endAssetValue - startAssetValue;
-        }
-      } else if (endAsset.type === 'cash_twd' || endAsset.type === 'cash_usd' || endAsset.type === 'us_tbills') {
-        // Cash and T-Bills - increase is new capital, decrease could be investment elsewhere
-        const diff = endAssetValue - startAssetValue;
-        if (diff > 0) {
-          newCapital += diff;
-        } else {
-          // Decrease in cash could be used to buy other assets - track as negative capital
-          newCapital += diff;
-        }
-      } else if (endAsset.type === 'liability') {
-        // Liabilities - increase is more borrowing (negative capital), decrease is paying off (positive capital used)
-        const diff = endAssetValue - startAssetValue;
-        // Liability changes affect overall value but aren't "new capital" or "returns"
-        // They are changes in debt - treat increase as negative capital, decrease as positive capital flow
-        newCapital -= diff;
-      }
-    }
-  });
-
-  // Check for assets that were removed (sold completely)
-  startAssetMap.forEach((startAsset, key) => {
-    if (!endAssetMap.has(key)) {
-      const startAssetValue = getValue(startAsset, startSnapshot.exchangeRate);
-      // Asset was sold/removed - reduce capital
-      newCapital -= startAssetValue;
-    }
-  });
-
-  // Adjust if calculations don't add up perfectly
-  const calculatedTotal = newCapital + investmentReturns;
-  if (Math.abs(calculatedTotal - totalGrowth) > 1) {
-    // Adjust investment returns to make it balance
-    investmentReturns = totalGrowth - newCapital;
-  }
-
-  // Calculate percentages relative to total growth (net change)
-  // This allows positive items to exceed 100% when there are negative items
-  // e.g., if totalGrowth=100, newCapital=150, investmentReturns=-50
-  //       newCapitalPercentage=150%, investmentReturnsPercentage=-50%
-  const absTotalGrowth = Math.abs(totalGrowth);
-  let newCapitalPercentage: number;
-  let investmentReturnsPercentage: number;
-
-  if (absTotalGrowth > 0) {
-    // Calculate as percentage of net growth (can be negative or >100%)
-    newCapitalPercentage = (newCapital / absTotalGrowth) * 100;
-    investmentReturnsPercentage = (investmentReturns / absTotalGrowth) * 100;
-    // If total growth is negative, flip the signs so they make sense
-    if (totalGrowth < 0) {
-      newCapitalPercentage = -newCapitalPercentage;
-      investmentReturnsPercentage = -investmentReturnsPercentage;
-    }
-  } else {
-    // When total growth is zero, use absolute value ratio
-    const absTotal = Math.abs(newCapital) + Math.abs(investmentReturns);
-    newCapitalPercentage = absTotal > 0 ? (newCapital / absTotal) * 100 : 0;
-    investmentReturnsPercentage = absTotal > 0 ? (investmentReturns / absTotal) * 100 : 0;
-  }
-
-  // Format period string
-  const startDate = new Date(startSnapshot.date);
-  const endDate = new Date(endSnapshot.date);
-  const period = `${startDate.toLocaleDateString('zh-TW', { year: 'numeric', month: 'short' })} - ${endDate.toLocaleDateString('zh-TW', { year: 'numeric', month: 'short' })}`;
-
-  return {
-    period,
-    startDate: startSnapshot.date,
-    endDate: endSnapshot.date,
-    startValue,
-    endValue,
-    totalGrowth,
-    newCapital,
-    investmentReturns,
-    newCapitalPercentage,
-    investmentReturnsPercentage,
-  };
+  stockSplitEvents?: StockSplitEvent[];
 }
 
 export default function AssetGrowthAnalysis({
   snapshots,
   currency,
+  stockSplitEvents = NO_SPLITS,
 }: AssetGrowthAnalysisProps) {
   const { language } = useI18n();
   const [selectedPeriod, setSelectedPeriod] = useState<string>('total');
@@ -223,7 +55,8 @@ export default function AssetGrowthAnalysis({
     const totalAnalysis = analyzeGrowthBetweenSnapshots(
       sortedSnapshots[0],
       sortedSnapshots[sortedSnapshots.length - 1],
-      currency
+      currency,
+      stockSplitEvents
     );
     options.push({
       value: 'total',
@@ -236,7 +69,8 @@ export default function AssetGrowthAnalysis({
       const analysis = analyzeGrowthBetweenSnapshots(
         sortedSnapshots[i - 1],
         sortedSnapshots[i],
-        currency
+        currency,
+        stockSplitEvents
       );
       options.push({
         value: `period_${i}`,
@@ -246,7 +80,7 @@ export default function AssetGrowthAnalysis({
     }
 
     return options;
-  }, [sortedSnapshots, currency, labels.totalPeriod]);
+  }, [sortedSnapshots, currency, stockSplitEvents, labels.totalPeriod]);
 
   // Get current analysis
   const currentAnalysis = useMemo(() => {
