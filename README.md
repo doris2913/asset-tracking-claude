@@ -126,10 +126,19 @@ The app will remind you when it's time for a new snapshot based on your configur
 
 ### Data Backup
 
+All data lives only in this browser's localStorage, so back it up regularly.
+The Dashboard reminds you when the last backup is more than 30 days old.
+
 In **Settings** > **Data Management**:
 - **Export**: Download all data as JSON
-- **Import**: Restore from JSON file
-- **Import from URL**: Load from Dropbox, GitHub Gist, or other public URLs
+- **Share / Save to cloud**: Opens the share sheet on iPad/iPhone (save to Files, Google Drive, Dropbox...); downloads on other browsers
+- **GitHub Gist cloud backup**: Upload to / restore from a secret Gist in your GitHub account (free). Needs a token with the `gist` scope (classic) or "Gists: Read and write" (fine-grained). The token stays in the browser and is never exported.
+- **Import** / **Import from URL**: Restore from a JSON file or a public URL
+- **Undo**: Before any import or clear, the current data is kept so it can be restored with one click
+
+If the browser ever refuses to save (for example storage is full), a red warning appears with a button to download the unsaved data.
+
+Tip for iPad/iPhone: add the site to the Home Screen. Safari can clear data of websites you have not visited for a while; Home Screen apps are kept.
 
 ## Stock Data Sources
 
@@ -145,6 +154,18 @@ In **Settings** > **Data Management**:
 - **Taiwan stocks**: Add `.TW` suffix (e.g., `2330.TW` for TSMC)
 - **US stocks**: Use ticker directly (e.g., `AAPL` for Apple)
 
+### Reliable Yahoo Finance prices (recommended)
+
+A deployed static site cannot call Yahoo Finance directly (CORS), so requests go
+through a proxy. Free public proxies are slow and often down, so the recommended
+setup is your own free Cloudflare Worker (100,000 requests/day):
+
+1. Deploy `docs/cloudflare-worker-proxy.js` as a Cloudflare Worker (steps are at the top of the file)
+2. If your site is not at `https://doris2913.github.io`, edit `ALLOWED_ORIGINS` in the script
+3. Paste the Worker URL into **Settings** > **Custom CORS Proxy** and press **Test connection**
+
+The Worker only forwards to the stock API hosts and only answers your own site, so nobody else can use your quota.
+
 ## Asset Types
 
 | Type | Description | Currency |
@@ -158,6 +179,9 @@ In **Settings** > **Data Management**:
 
 ## Deployment on GitHub Pages
 
+The site is built and deployed by `.github/workflows/deploy.yml` on every push to `main`.
+Pull requests are built by `.github/workflows/ci.yml`, so a broken build shows up before merging.
+
 1. Update `next.config.js` with your repository name:
    ```js
    basePath: process.env.NODE_ENV === 'production' ? '/your-repo-name' : '',
@@ -168,7 +192,9 @@ In **Settings** > **Data Management**:
    - Go to Settings > Pages
    - Set Source to "GitHub Actions"
 
-3. Push to main branch to trigger deployment
+3. If Settings > Environments > `github-pages` has deployment branch rules, make sure `main` is allowed
+
+4. Push to `main` to deploy
 
 ## Technical Details
 
