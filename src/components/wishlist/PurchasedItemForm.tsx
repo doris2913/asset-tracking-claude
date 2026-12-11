@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { LifeAspect, LIFE_ASPECT_CONFIG, CATEGORY_OPTIONS, PurchasedItem } from '@/types/wishlist';
+import { localDateString } from '@/utils/calculations';
 
 interface PurchasedItemFormData {
   name: string;
@@ -25,7 +26,7 @@ interface PurchasedItemFormProps {
 }
 
 export default function PurchasedItemForm({ item, onSubmit, onCancel }: PurchasedItemFormProps) {
-  const today = new Date().toISOString().split('T')[0];
+  const today = localDateString();
   const isEditMode = !!item;
 
   const [formData, setFormData] = useState<PurchasedItemFormData>({

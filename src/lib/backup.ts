@@ -1,5 +1,7 @@
 'use client';
 
+import { localDateString } from '@/utils/calculations';
+
 // Backup helpers: local "undo" copy before an import or clear, share/download,
 // backup reminders, and a private GitHub Gist as a free cloud backup.
 //
@@ -15,14 +17,7 @@ export const BACKUP_REMINDER_DAYS = 30;
 
 // ---------- dates ----------
 
-// Local calendar date (YYYY-MM-DD). toISOString() would give the UTC date,
-// which is the previous day before 08:00 in Taiwan.
-export function localDateString(date: Date = new Date()): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
+export { localDateString };
 
 export function backupFilename(date: Date = new Date()): string {
   return `asset-tracker-backup-${localDateString(date)}.json`;
