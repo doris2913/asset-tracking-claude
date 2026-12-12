@@ -9,7 +9,7 @@ import WishItemForm from '@/components/wishlist/WishItemForm';
 import ProductComparisonModal from '@/components/wishlist/ProductComparisonModal';
 import GroupManager from '@/components/wishlist/GroupManager';
 import { WishItem } from '@/types/wishlist';
-import { formatCurrency } from '@/utils/calculations';
+import { formatCurrency, localDateString } from '@/utils/calculations';
 import Link from 'next/link';
 
 export default function WishListPage() {
@@ -103,7 +103,7 @@ export default function WishListPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `wishlist-${new Date().toISOString().split('T')[0]}.json`;
+    a.download = `wishlist-${localDateString()}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

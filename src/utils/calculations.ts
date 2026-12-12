@@ -198,6 +198,15 @@ export function getLatestSnapshotDate(snapshots: Snapshot[]): string | null {
   return sorted[0].date;
 }
 
+// Today's date (YYYY-MM-DD) in the device's own time zone. toISOString()
+// gives the UTC date, which in Taiwan is still the previous day before 08:00.
+export function localDateString(date: Date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 // Create a new snapshot from current assets
 export function createSnapshot(
   assets: Asset[],
@@ -207,7 +216,7 @@ export function createSnapshot(
   const now = new Date();
   return {
     id: generateId(),
-    date: now.toISOString().split('T')[0],
+    date: localDateString(now),
     assets: JSON.parse(JSON.stringify(assets)), // Deep clone
     totalValueTWD: calculateTotalTWD(assets, exchangeRate),
     totalValueUSD: calculateTotalUSD(assets, exchangeRate),

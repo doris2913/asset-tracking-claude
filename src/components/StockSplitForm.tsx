@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Asset } from '@/types';
 import { useI18n } from '@/i18n';
+import { localDateString } from '@/utils/calculations';
 
 interface StockSplitFormProps {
   asset: Asset;
@@ -15,7 +16,7 @@ export default function StockSplitForm({ asset, onSubmit, onCancel }: StockSplit
   const [newShares, setNewShares] = useState<number>(1);
   const [oldShares, setOldShares] = useState<number>(1);
   const [splitDate, setSplitDate] = useState<string>(
-    new Date().toISOString().split('T')[0]
+    localDateString()
   );
 
   const ratio = newShares / oldShares;

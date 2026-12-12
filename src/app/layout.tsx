@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   manifest: '/asset-tracking-claude/manifest.json',
   icons: {
     icon: '/asset-tracking-claude/icon.svg',
-    apple: '/asset-tracking-claude/icon.svg',
+    apple: '/asset-tracking-claude/apple-touch-icon.png',
   },
   appleWebApp: {
     capable: true,

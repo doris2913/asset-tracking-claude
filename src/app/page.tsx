@@ -24,6 +24,7 @@ import {
   toTWD,
   toUSD,
   getEffectiveValue,
+  localDateString,
 } from '@/utils/calculations';
 
 // Calculate portfolio value with given price type (liabilities as negative)
@@ -321,7 +322,7 @@ export default function DashboardPage() {
     }));
 
     // Always show current portfolio values as the latest point
-    const today = new Date().toISOString().split('T')[0];
+    const today = localDateString();
     const todayLabel = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'short' });
 
     const lastSnapshotDate = sortedSnapshots.length > 0
@@ -577,7 +578,7 @@ export default function DashboardPage() {
             <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
               {language === 'zh-TW' ? '資產成長分析' : 'Asset Growth Analysis'}
             </h2>
-            <AssetGrowthAnalysis snapshots={snapshots} currency={displayCurrency} />
+            <AssetGrowthAnalysis snapshots={snapshots} currency={displayCurrency} stockSplitEvents={stockSplitEvents} />
           </div>
         )}
 
