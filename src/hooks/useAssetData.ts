@@ -185,6 +185,26 @@ export function useAssetData() {
     [setData]
   );
 
+  // Apply new fund NAVs (values, NAV and date) without creating a snapshot
+  const updateFundNavs = useCallback(
+    (updates: Record<string, Partial<Asset>>) => {
+      if (Object.keys(updates).length === 0) return;
+      setData((prev) => ({
+        ...prev,
+        currentAssets: {
+          ...prev.currentAssets,
+          assets: prev.currentAssets.assets.map((asset) =>
+            updates[asset.id]
+              ? { ...asset, ...updates[asset.id], lastUpdated: new Date().toISOString() }
+              : asset
+          ),
+          lastModified: new Date().toISOString(),
+        },
+      }));
+    },
+    [setData]
+  );
+
   // Apply a stock split: update current shares and record the event with split date.
   // Snapshots and cached prices are NOT modified — the dashboard uses split events
   // to compute effective shares at chart calculation time.
@@ -390,6 +410,7 @@ export function useAssetData() {
     deleteAsset,
     updateStockPrices,
     updateStockPricesWithMA,
+    updateFundNavs,
 
     // Snapshot operations
     createManualSnapshot,

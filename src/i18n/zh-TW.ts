@@ -110,6 +110,7 @@ export const zhTW: Translations = {
     stock_us: '美股',
     liability: '負債',
     us_tbills: '美國國庫券',
+    fund: '基金',
   },
 
   // Snapshots

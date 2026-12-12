@@ -9,10 +9,13 @@
  * 5. 到資產網站的「設定」→ 自訂 CORS Proxy，貼上這個網址並儲存
  * 6. 按「測試連線」確認可以抓到 AAPL 的股價
  *
+ * 更新：之後如果這個檔案有改（例如新增基金淨值的網站），回到 Edit code，
+ * 把整份內容重新貼上取代，再按 Deploy 即可，網址不會變。
+ *
  * 免費額度：每天 100,000 次請求，個人使用綽綽有餘。
  *
  * 安全性：
- * - 只轉送到下面列出的 API 主機（完全相符才算，避免仿冒網域）
+ * - 只轉送到下面列出的主機（完全相符才算，避免仿冒網域）
  * - 只接受來自 ALLOWED_ORIGINS 的網頁呼叫，別的網站不能拿你的額度去用
  * - 只允許 GET
  */
@@ -30,10 +33,19 @@ const ALLOWED_HOSTS = [
   'www.alphavantage.co',
   'finnhub.io',
   'financialmodelingprep.com',
+  // 基金淨值（政府開放資料 CSV 檔）
+  'www.sitca.org.tw',      // 投信投顧公會：境內基金淨值
+  'members.sitca.org.tw',  // 投信投顧公會：境內基金淨值（備用網址）
+  'opendata.tdcc.com.tw',  // 集保結算所：境外基金淨值
 ];
+
+// 回傳 CSV 檔（不是 JSON）的主機：Accept 要放寬，否則可能被拒絕
+const FILE_HOSTS = ['www.sitca.org.tw', 'members.sitca.org.tw', 'opendata.tdcc.com.tw'];
 
 // 成功的回應快取幾秒（同一檔股票短時間內重複查詢時，不必每次都打到 Yahoo）
 const CACHE_SECONDS = 300;
+// 基金淨值一天只更新一次，檔案又大，快取久一點
+const FILE_CACHE_SECONDS = 1800;
 
 function corsHeaders(origin) {
   return {
@@ -78,13 +90,15 @@ export default {
       return new Response('Domain not allowed', { status: 403, headers: corsHeaders(origin) });
     }
 
+    const isFile = FILE_HOSTS.includes(target.hostname);
+
     try {
       const upstream = await fetch(target.toString(), {
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-          Accept: 'application/json',
+          Accept: isFile ? '*/*' : 'application/json',
         },
-        cf: { cacheTtl: CACHE_SECONDS, cacheEverything: true },
+        cf: { cacheTtl: isFile ? FILE_CACHE_SECONDS : CACHE_SECONDS, cacheEverything: true },
       });
 
       const headers = new Headers(upstream.headers);

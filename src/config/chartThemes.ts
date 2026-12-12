@@ -11,6 +11,7 @@ export interface ChartThemeColors {
   stock_us: string;
   liability: string;
   us_tbills: string;
+  fund: string;
 }
 
 // Theme definition for line chart colors
@@ -41,6 +42,7 @@ const defaultTheme: ChartTheme = {
     stock_us: '#6366f1',
     liability: '#ef4444',
     us_tbills: '#8b5cf6',
+    fund: '#f59e0b',
   },
   lineColors: {
     snapshotValue: 'rgb(156, 163, 175)',
@@ -62,6 +64,7 @@ const oceanTheme: ChartTheme = {
     stock_us: '#1d4ed8',    // blue-700
     liability: '#f43f5e',   // rose-500
     us_tbills: '#6366f1',   // indigo-500
+    fund: '#0ea5e9',
   },
   lineColors: {
     snapshotValue: 'rgb(14, 165, 233)',      // sky-500
@@ -83,6 +86,7 @@ const forestTheme: ChartTheme = {
     stock_us: '#65a30d',    // lime-600
     liability: '#dc2626',   // red-600
     us_tbills: '#14b8a6',   // teal-500
+    fund: '#84cc16',
   },
   lineColors: {
     snapshotValue: 'rgb(34, 197, 94)',       // green-500
@@ -104,6 +108,7 @@ const sunsetTheme: ChartTheme = {
     stock_us: '#ca8a04',    // yellow-600
     liability: '#dc2626',   // red-600
     us_tbills: '#f472b6',   // pink-400
+    fund: '#fb923c',
   },
   lineColors: {
     snapshotValue: 'rgb(249, 115, 22)',      // orange-500
@@ -125,6 +130,7 @@ const monochromeTheme: ChartTheme = {
     stock_us: '#1f2937',    // gray-800
     liability: '#ef4444',   // red-500 (keep for visibility)
     us_tbills: '#9ca3af',   // gray-400
+    fund: '#6b7280',
   },
   lineColors: {
     snapshotValue: 'rgb(107, 114, 128)',     // gray-500

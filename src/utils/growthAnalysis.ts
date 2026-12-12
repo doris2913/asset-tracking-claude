@@ -82,7 +82,9 @@ export function matchAssets(
   return { pairs, added, removed: Array.from(unmatchedStart.keys()) };
 }
 
-const isStock = (asset: Asset) => asset.type === 'stock_tw' || asset.type === 'stock_us';
+// Funds are tracked by units like shares, so they are valued the same way
+const isStock = (asset: Asset) =>
+  asset.type === 'stock_tw' || asset.type === 'stock_us' || asset.type === 'fund';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 

@@ -14,9 +14,10 @@ const ASSET_TYPE_ICONS: Record<AssetType, string> = {
   stock_us: '📊',
   liability: '💳',
   us_tbills: '🏛️',
+  fund: '🧺',
 };
 
-const ALL_ASSET_TYPES: AssetType[] = ['cash_twd', 'cash_usd', 'stock_tw', 'stock_us', 'liability', 'us_tbills'];
+const ALL_ASSET_TYPES: AssetType[] = ['cash_twd', 'cash_usd', 'stock_tw', 'stock_us', 'fund', 'liability', 'us_tbills'];
 
 export default function DetailsPage() {
   const { currentAssets, totalTWD, totalUSD, isLoaded } = useAssetData();

@@ -12,6 +12,7 @@ import SummaryCard from '@/components/SummaryCard';
 import { BackupReminder } from '@/components/DataSafety';
 import { useAssetData } from '@/hooks/useAssetData';
 import { fetchMultipleStockPrices, API_SOURCE_CONFIG, ProgressCallback } from '@/lib/stockPriceManager';
+import { refreshFundAssets, fundRefreshMessage, FundRefreshResult } from '@/lib/fundNav';
 import { useI18n } from '@/i18n';
 import { Currency, StockPrice, Asset, StockSplitEvent } from '@/types';
 import {
@@ -85,6 +86,7 @@ export default function DashboardPage() {
     totalTWD,
     totalUSD,
     updateStockPricesWithMA,
+    updateFundNavs,
     isLoaded,
   } = useAssetData();
 
@@ -126,8 +128,28 @@ export default function DashboardPage() {
         (a) => a.symbol && (a.type === 'stock_tw' || a.type === 'stock_us')
       );
 
+      const zh = language === 'zh-TW';
+      const hasFunds = currentAssets.assets.some((a) => a.type === 'fund' && a.fundSource && a.fundCode);
+      // Fund NAVs download in parallel with the stock prices
+      const fundsPromise: Promise<FundRefreshResult | null> = hasFunds
+        ? refreshFundAssets(currentAssets.assets).catch(() => null)
+        : Promise.resolve(null);
+      const finishFunds = async (): Promise<string> => {
+        const result = await fundsPromise;
+        if (!hasFunds) return '';
+        if (!result) return zh ? '基金淨值更新失敗' : 'Fund NAV update failed';
+        updateFundNavs(result.updates);
+        return fundRefreshMessage(result, zh);
+      };
+      const join = (a: string, b: string) => [a, b].filter(Boolean).join(zh ? '；' : '; ');
+
       if (stockAssets.length === 0) {
-        setPriceUpdateStatus(language === 'zh-TW' ? '沒有需要更新的股票。' : 'No stocks with symbols to update.');
+        if (!hasFunds) {
+          setPriceUpdateStatus(zh ? '沒有需要更新的股票或基金。' : 'No stocks or funds to update.');
+          return;
+        }
+        setPriceUpdateStatus(zh ? '正在取得基金淨值...' : 'Fetching fund NAVs...');
+        setPriceUpdateStatus((await finishFunds()) || (zh ? '基金都沒有更新' : 'No funds updated'));
         return;
       }
 
@@ -172,12 +194,15 @@ export default function DashboardPage() {
           statusMessage += language === 'zh-TW' ? '（含移動平均）' : ' with moving averages';
         }
 
-        setPriceUpdateStatus(statusMessage);
+        setPriceUpdateStatus(join(statusMessage, await finishFunds()));
       } else {
         setPriceUpdateStatus(
-          language === 'zh-TW'
-            ? '無法取得股價。請檢查 API 設定。'
-            : 'Could not fetch any stock prices. Please check API settings.'
+          join(
+            language === 'zh-TW'
+              ? '無法取得股價。請檢查 API 設定。'
+              : 'Could not fetch any stock prices. Please check API settings.',
+            await finishFunds()
+          )
         );
       }
     } catch (error) {
@@ -185,7 +210,7 @@ export default function DashboardPage() {
       console.error(error);
     } finally {
       setIsUpdatingPrices(false);
-      setTimeout(() => setPriceUpdateStatus(''), 5000);
+      setTimeout(() => setPriceUpdateStatus(''), 8000);
     }
   };
 

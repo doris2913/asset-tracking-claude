@@ -11,6 +11,7 @@ const ASSET_TYPE_ICONS: Record<AssetType, string> = {
   stock_us: '📊',
   liability: '💳',
   us_tbills: '🏛️',
+  fund: '🧺',
 };
 
 interface AssetListProps {
@@ -21,7 +22,7 @@ interface AssetListProps {
 }
 
 export default function AssetList({ assets, onEdit, onDelete, onStockSplit }: AssetListProps) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
 
   if (assets.length === 0) {
     return (
@@ -73,9 +74,20 @@ export default function AssetList({ assets, onEdit, onDelete, onStockSplit }: As
                       )}
                     </div>
                     <div className="text-sm text-gray-500 dark:text-gray-400">
-                      {asset.shares && (
+                      {asset.type === 'fund' ? (
+                        <span className="mr-3">
+                          {(asset.shares || 0).toLocaleString()} {language === 'zh-TW' ? '單位' : 'units'}
+                          {asset.nav !== undefined && (
+                            <>
+                              {' · '}
+                              {language === 'zh-TW' ? '淨值' : 'NAV'} {asset.nav} {asset.navCurrency || ''}
+                              {asset.navDate ? ` (${asset.navDate})` : ''}
+                            </>
+                          )}
+                        </span>
+                      ) : asset.shares ? (
                         <span className="mr-3">{asset.shares.toLocaleString()} {t.assets.shares}</span>
-                      )}
+                      ) : null}
                       <span>{t.assets.updated}: {new Date(asset.lastUpdated).toLocaleDateString()}</span>
                     </div>
                     {asset.notes && (

@@ -35,6 +35,27 @@ const analyze = (a: Snapshot, b: Snapshot, splits: StockSplitEvent[] = []) =>
   analyzeGrowthBetweenSnapshots(a, b, 'TWD', splits);
 
 describe('analyzeGrowthBetweenSnapshots', () => {
+  it('treats fund units like shares: a fixed-amount purchase is capital, the NAV rise is return', () => {
+    // NAV 20 -> 22, units 1000 -> 1100; units bought valued at 2·20·22/42
+    const r = analyze(
+      snap('2025-01-01', [asset({ id: 'f', type: 'fund', fundCode: 'AL15', shares: 1000, nav: 20, value: 20_000 })]),
+      snap('2025-02-01', [asset({ id: 'f', type: 'fund', fundCode: 'AL15', shares: 1100, nav: 22, value: 24_200 })])
+    );
+    const price = (2 * 20 * 22) / 42;
+    expect(r.totalGrowth).toBe(4_200);
+    expect(r.newCapital).toBeCloseTo(100 * price, 6);
+    expect(r.investmentReturns).toBeCloseTo(4_200 - 100 * price, 6);
+  });
+
+  it('counts a fund NAV rise with no new units as a return', () => {
+    const r = analyze(
+      snap('2025-01-01', [asset({ id: 'f', type: 'fund', shares: 500, value: 10_000 })]),
+      snap('2025-02-01', [asset({ id: 'f', type: 'fund', shares: 500, value: 10_500 })])
+    );
+    expect(r.newCapital).toBe(0);
+    expect(r.investmentReturns).toBe(500);
+  });
+
   it('counts a cash deposit as new capital', () => {
     const r = analyze(
       snap('2025-01-01', [asset({ id: 'bank', type: 'cash_twd', value: 100_000 })]),

@@ -16,6 +16,7 @@ const ASSET_TYPE_ICONS: Record<AssetType, string> = {
   stock_us: '📊',
   liability: '💳',
   us_tbills: '🏛️',
+  fund: '🧺',
 };
 
 export default function SnapshotsPage() {
@@ -40,7 +41,7 @@ export default function SnapshotsPage() {
   const dateLocale = language === 'zh-TW' ? 'zh-TW' : 'en-US';
 
   // Asset types to show in the history table
-  const ASSET_TYPES: AssetType[] = ['cash_twd', 'cash_usd', 'stock_tw', 'stock_us', 'us_tbills', 'liability'];
+  const ASSET_TYPES: AssetType[] = ['cash_twd', 'cash_usd', 'stock_tw', 'stock_us', 'fund', 'us_tbills', 'liability'];
 
   // Helper to parse date safely
   const parseDate = (dateStr: string): Date => {
@@ -59,6 +60,7 @@ export default function SnapshotsPage() {
     stock_us: number;
     liability: number;
     us_tbills: number;
+    fund: number;
     total_diff: number | null;
     cash_twd_diff: number | null;
     cash_usd_diff: number | null;
@@ -66,6 +68,7 @@ export default function SnapshotsPage() {
     stock_us_diff: number | null;
     liability_diff: number | null;
     us_tbills_diff: number | null;
+    fund_diff: number | null;
   };
 
   // Calculate category history data with differences from previous period
@@ -85,6 +88,7 @@ export default function SnapshotsPage() {
         stock_us: 0,
         liability: 0,
         us_tbills: 0,
+        fund: 0,
       };
 
       for (const asset of snapshot.assets) {
@@ -122,6 +126,7 @@ export default function SnapshotsPage() {
         stock_us_diff: prevRow ? row.stock_us - prevRow.stock_us : null,
         liability_diff: prevRow ? row.liability - prevRow.liability : null,
         us_tbills_diff: prevRow ? row.us_tbills - prevRow.us_tbills : null,
+        fund_diff: prevRow ? row.fund - prevRow.fund : null,
       };
     });
   }, [snapshots, displayCurrency]);
