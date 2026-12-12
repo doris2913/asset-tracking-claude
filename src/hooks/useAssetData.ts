@@ -22,11 +22,12 @@ import {
 } from '@/utils/calculations';
 import { savePreviousCopy, getPreviousCopy, clearPreviousCopy } from '@/lib/backup';
 import { mergeStockPrices } from '@/utils/stockHistory';
+import { ASSET_DATA_STORAGE_KEY } from '@/lib/storageKeys';
 
 // Settings that hold personal API keys; never written into exported backups.
 const SECRET_SETTING_KEYS = ['alphaVantageApiKey', 'finnhubApiKey', 'fmpApiKey'] as const;
 
-const STORAGE_KEY = 'asset-tracker-data';
+const STORAGE_KEY = ASSET_DATA_STORAGE_KEY;
 
 export function useAssetData() {
   const [data, setData] = useLocalStorage<AppData>(STORAGE_KEY, DEFAULT_APP_DATA);
