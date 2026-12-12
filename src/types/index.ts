@@ -12,7 +12,7 @@ export type AssetType =
 export type Currency = 'TWD' | 'USD';
 
 // Fund NAV sources: domestic funds (SITCA) and offshore funds (TDCC)
-export type FundSource = 'sitca' | 'tdcc';
+export type FundSource = 'cnyes' | 'sitca' | 'tdcc';
 
 // Individual asset entry
 export interface Asset {
@@ -25,7 +25,7 @@ export interface Asset {
   shares?: number;           // Number of shares (for stocks)
   expectedReturn?: number;   // Expected annual return rate in percentage (e.g., 7 for 7%)
   // Funds only. Units are kept in `shares`; value = units × nav × navFxRate.
-  fundSource?: FundSource;   // Where the NAV comes from: domestic (SITCA) or offshore (TDCC)
+  fundSource?: FundSource;   // Where the NAV comes from: Anue (cnyes, all funds), SITCA (domestic file) or TDCC (offshore file)
   fundCode?: string;         // Fund code in that source
   nav?: number;              // Latest net asset value per unit, in navCurrency
   navCurrency?: string;      // Currency of the NAV, e.g. TWD, USD, EUR

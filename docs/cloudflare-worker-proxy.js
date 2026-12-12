@@ -9,6 +9,8 @@
  * 5. 到資產網站的「設定」→ 自訂 CORS Proxy，貼上這個網址並儲存
  * 6. 按「測試連線」確認可以抓到 AAPL 的股價
  *
+ * 更新紀錄：2026-12 加入 fund.api.cnyes.com（鉅亨網基金淨值），拿掉連不上的 members.sitca.org.tw。
+ *
  * 更新：之後如果這個檔案有改（例如新增基金淨值的網站），回到 Edit code，
  * 把整份內容重新貼上取代，再按 Deploy 即可，網址不會變。
  *
@@ -33,14 +35,14 @@ const ALLOWED_HOSTS = [
   'www.alphavantage.co',
   'finnhub.io',
   'financialmodelingprep.com',
-  // 基金淨值（政府開放資料 CSV 檔）
-  'www.sitca.org.tw',      // 投信投顧公會：境內基金淨值
-  'members.sitca.org.tw',  // 投信投顧公會：境內基金淨值（備用網址）
-  'opendata.tdcc.com.tw',  // 集保結算所：境外基金淨值
+  // 基金淨值
+  'fund.api.cnyes.com',    // 鉅亨網：境內、境外基金搜尋和淨值（JSON）
+  'www.sitca.org.tw',      // 投信投顧公會：境內基金淨值（政府開放資料 CSV，備援）
+  'opendata.tdcc.com.tw',  // 集保結算所：境外基金淨值（政府開放資料 CSV，備援）
 ];
 
 // 回傳 CSV 檔（不是 JSON）的主機：Accept 要放寬，否則可能被拒絕
-const FILE_HOSTS = ['www.sitca.org.tw', 'members.sitca.org.tw', 'opendata.tdcc.com.tw'];
+const FILE_HOSTS = ['www.sitca.org.tw', 'opendata.tdcc.com.tw'];
 
 // 成功的回應快取幾秒（同一檔股票短時間內重複查詢時，不必每次都打到 Yahoo）
 const CACHE_SECONDS = 300;
