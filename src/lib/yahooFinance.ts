@@ -262,8 +262,9 @@ export async function fetchExchangeRate(): Promise<number | null> {
 export async function fetchStockQuoteWithMA(symbol: string): Promise<StockPriceWithMA | null> {
   try {
     const { cleanSymbol } = parseStockSymbol(symbol);
-    // Request 1 year of daily data
-    const targetUrl = `${YAHOO_FINANCE_BASE}/${cleanSymbol}?interval=1d&range=1y`;
+    // Request 5 years of daily data: the last year for moving averages, the
+    // rest for valuing shares bought between older snapshots
+    const targetUrl = `${YAHOO_FINANCE_BASE}/${cleanSymbol}?interval=1d&range=5y`;
 
     const data = await fetchJsonWithProxy<YahooFinanceResponse>(targetUrl);
 
@@ -281,6 +282,10 @@ export async function fetchStockQuoteWithMA(symbol: string): Promise<StockPriceW
     const historicalPrices: Record<string, number> = {};
     const validPrices: number[] = [];
 
+    // Keep every day of the last year; for older prices keep one day a week,
+    // which is enough for averages and keeps the saved data small.
+    const oneYearAgo = Date.now() / 1000 - 365 * 24 * 60 * 60;
+    let lastKeptWeek = -1;
     for (let i = 0; i < timestamps.length; i++) {
       const price = closePrices[i];
       if (price !== null && price !== undefined) {
@@ -288,6 +293,11 @@ export async function fetchStockQuoteWithMA(symbol: string): Promise<StockPriceW
         // Convert timestamp to date string (YYYY-MM-DD)
         const date = new Date(timestamps[i] * 1000);
         const dateStr = date.toISOString().split('T')[0];
+        if (timestamps[i] < oneYearAgo) {
+          const week = Math.floor(timestamps[i] / (7 * 24 * 60 * 60));
+          if (week === lastKeptWeek) continue;
+          lastKeptWeek = week;
+        }
         historicalPrices[dateStr] = price;
       }
     }
@@ -304,8 +314,9 @@ export async function fetchStockQuoteWithMA(symbol: string): Promise<StockPriceW
       ? prices3M.reduce((sum, p) => sum + p, 0) / prices3M.length
       : currentPrice;
 
-    // Calculate 1-year MA (all available data, up to ~252 trading days)
-    const movingAvg1Y = validPrices.reduce((sum, p) => sum + p, 0) / validPrices.length;
+    // Calculate 1-year MA (last ~252 trading days)
+    const prices1Y = validPrices.slice(-252);
+    const movingAvg1Y = prices1Y.reduce((sum, p) => sum + p, 0) / prices1Y.length;
 
     // Determine currency
     let currency: Currency = 'USD';

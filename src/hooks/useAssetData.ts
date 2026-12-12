@@ -21,6 +21,7 @@ import {
   createSnapshot,
 } from '@/utils/calculations';
 import { savePreviousCopy, getPreviousCopy, clearPreviousCopy } from '@/lib/backup';
+import { mergeStockPrices } from '@/utils/stockHistory';
 
 // Settings that hold personal API keys; never written into exported backups.
 const SECRET_SETTING_KEYS = ['alphaVantageApiKey', 'finnhubApiKey', 'fmpApiKey'] as const;
@@ -177,10 +178,7 @@ export function useAssetData() {
             lastModified: new Date().toISOString(),
           },
           snapshots: prev.snapshots,
-          stockPrices: {
-            ...prev.stockPrices,
-            ...prices,
-          },
+          stockPrices: mergeStockPrices(prev.stockPrices, prices),
         };
       });
     },
