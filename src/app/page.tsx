@@ -578,7 +578,7 @@ export default function DashboardPage() {
             <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
               {language === 'zh-TW' ? '資產成長分析' : 'Asset Growth Analysis'}
             </h2>
-            <AssetGrowthAnalysis snapshots={snapshots} currency={displayCurrency} stockSplitEvents={stockSplitEvents} />
+            <AssetGrowthAnalysis snapshots={snapshots} currency={displayCurrency} stockSplitEvents={stockSplitEvents} stockPrices={stockPrices} />
           </div>
         )}
 
