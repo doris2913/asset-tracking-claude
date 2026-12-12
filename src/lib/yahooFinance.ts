@@ -2,6 +2,7 @@
 
 import { StockQuote, Currency } from '@/types';
 import { parseStockSymbol } from '@/utils/calculations';
+import { ASSET_DATA_STORAGE_KEY } from '@/lib/storageKeys';
 
 // Yahoo Finance query endpoint (v8 chart API)
 const YAHOO_FINANCE_BASE = 'https://query1.finance.yahoo.com/v8/finance/chart';
@@ -45,9 +46,24 @@ export function setCustomCorsProxy(proxyUrl: string | undefined) {
   customCorsProxy = proxyUrl && proxyUrl.trim() ? normalizeProxyUrl(proxyUrl) : null;
 }
 
-// Get current custom proxy (for debugging)
+// The custom proxy saved in Settings. Read straight from storage so every
+// fetch uses it, even ones made before anything called setCustomCorsProxy
+// (for example a fund search right after the page loads).
+export function getSavedCustomCorsProxy(): string | null {
+  try {
+    if (typeof window === 'undefined') return null;
+    const raw = window.localStorage.getItem(ASSET_DATA_STORAGE_KEY);
+    if (!raw) return null;
+    const saved = JSON.parse(raw)?.settings?.customCorsProxy;
+    return typeof saved === 'string' && saved.trim() ? normalizeProxyUrl(saved) : null;
+  } catch {
+    return null;
+  }
+}
+
+// Get current custom proxy: the one set for this session, else the saved one
 export function getCustomCorsProxy(): string | null {
-  return customCorsProxy;
+  return customCorsProxy ?? getSavedCustomCorsProxy();
 }
 
 // Direct requests to Yahoo are blocked by CORS on a deployed site,
@@ -78,7 +94,8 @@ function setLastGoodProxy(proxy: string) {
 // one that worked last time in this session first.
 export function getProxyOrder(): string[] {
   const order: string[] = [];
-  if (customCorsProxy) order.push(customCorsProxy);
+  const custom = getCustomCorsProxy();
+  if (custom) order.push(custom);
   if (isLocalhost()) order.push('');
 
   const publicProxies = [...PUBLIC_CORS_PROXIES];
@@ -100,7 +117,7 @@ let lastUsedProxy: string | null = null;
 export function getLastUsedProxy(): string {
   if (lastUsedProxy === null) return 'None';
   if (lastUsedProxy === '') return 'Direct';
-  if (lastUsedProxy === customCorsProxy) return 'Custom Proxy';
+  if (lastUsedProxy === getCustomCorsProxy()) return 'Custom Proxy';
   return 'Public Proxy';
 }
 
@@ -131,7 +148,7 @@ export async function fetchWithProxy<T>(
       const data = await parse(response);
 
       lastUsedProxy = proxy;
-      if (proxy && proxy !== customCorsProxy) setLastGoodProxy(proxy);
+      if (PUBLIC_CORS_PROXIES.includes(proxy)) setLastGoodProxy(proxy);
       return data;
     } catch (error) {
       lastError = error instanceof Error ? error : new Error(String(error));
