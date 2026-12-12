@@ -11,6 +11,7 @@ const ASSET_TYPES: AssetType[] = [
   'cash_usd',
   'stock_tw',
   'stock_us',
+  'fund',
   'us_tbills',
   // Note: 'liability' is intentionally excluded from allocation settings
 ];

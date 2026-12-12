@@ -104,39 +104,48 @@ export function getLastUsedProxy(): string {
   return 'Public Proxy';
 }
 
-// Fetch JSON through the proxy chain. A proxy only counts as working when it
-// returns valid JSON: some return an HTML error page with status 200.
-async function fetchJsonWithProxy<T>(targetUrl: string): Promise<T> {
+// Fetch a URL through the proxy chain and parse the body. A proxy only counts
+// as working when `parse` accepts what it returned: some proxies answer with an
+// HTML error page and status 200.
+export async function fetchWithProxy<T>(
+  targetUrl: string,
+  parse: (response: Response) => Promise<T>,
+  options: { timeoutMs?: number; accept?: string; label?: string } = {}
+): Promise<T> {
+  const { timeoutMs = PROXY_TIMEOUT_MS, accept = 'application/json', label = 'Yahoo Finance' } = options;
   let lastError: Error | null = null;
 
   for (const proxy of getProxyOrder()) {
     const url = proxy ? `${proxy}${encodeURIComponent(targetUrl)}` : targetUrl;
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), PROXY_TIMEOUT_MS);
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
       const response = await fetch(url, {
         signal: controller.signal,
-        headers: proxy ? {} : { Accept: 'application/json' },
+        headers: proxy ? {} : { Accept: accept },
       });
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }
-      const text = await response.text();
-      const data = JSON.parse(text) as T;
+      const data = await parse(response);
 
       lastUsedProxy = proxy;
       if (proxy && proxy !== customCorsProxy) setLastGoodProxy(proxy);
       return data;
     } catch (error) {
       lastError = error instanceof Error ? error : new Error(String(error));
-      console.warn(`[Yahoo Finance] ${proxy || 'direct'} failed: ${lastError.message}`);
+      console.warn(`[${label}] ${proxy || 'direct'} failed: ${lastError.message}`);
     } finally {
       clearTimeout(timeoutId);
     }
   }
 
   throw lastError || new Error('All fetch methods failed');
+}
+
+async function fetchJsonWithProxy<T>(targetUrl: string): Promise<T> {
+  return fetchWithProxy(targetUrl, async (response) => JSON.parse(await response.text()) as T);
 }
 
 interface YahooFinanceResponse {
@@ -240,9 +249,16 @@ export async function fetchMultipleQuotes(
 
 // Fetch exchange rate (USD to TWD)
 export async function fetchExchangeRate(): Promise<number | null> {
+  return fetchRateToTWD('USD');
+}
+
+// Fetch how many TWD one unit of `currency` is worth (e.g. EUR -> 35.2)
+export async function fetchRateToTWD(currency: string): Promise<number | null> {
+  const code = currency.trim().toUpperCase();
+  if (code === 'TWD') return 1;
+  if (!/^[A-Z]{3}$/.test(code)) return null;
   try {
-    // Use Yahoo Finance to get USD/TWD exchange rate
-    const targetUrl = `${YAHOO_FINANCE_BASE}/USDTWD=X`;
+    const targetUrl = `${YAHOO_FINANCE_BASE}/${code}TWD=X`;
 
     const data = await fetchJsonWithProxy<YahooFinanceResponse>(targetUrl);
 

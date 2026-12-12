@@ -108,6 +108,7 @@ export const en = {
     stock_us: 'US Stocks',
     liability: 'Liability',
     us_tbills: 'US T-Bills',
+    fund: 'Funds',
   },
 
   // Snapshots

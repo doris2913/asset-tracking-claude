@@ -34,6 +34,7 @@ const ASSET_TYPES: AssetType[] = [
   'cash_usd',
   'stock_tw',
   'stock_us',
+  'fund',
   'us_tbills',
   'liability',
 ];
@@ -78,6 +79,7 @@ export default function AllocationHistoryChart({
       stock_us: 0,
       liability: 0,
       us_tbills: 0,
+      fund: 0,
     };
 
     for (const asset of snapshot.assets) {

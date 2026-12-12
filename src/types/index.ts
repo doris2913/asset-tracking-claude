@@ -5,10 +5,14 @@ export type AssetType =
   | 'stock_tw'      // Taiwan stocks
   | 'stock_us'      // US stocks
   | 'liability'     // Liabilities (rent, loans, etc.)
-  | 'us_tbills';    // US Treasury Bills
+  | 'us_tbills'     // US Treasury Bills
+  | 'fund';        // Mutual funds (NAV from SITCA / TDCC open data)
 
 // Currency types
 export type Currency = 'TWD' | 'USD';
+
+// Fund NAV sources: domestic funds (SITCA) and offshore funds (TDCC)
+export type FundSource = 'sitca' | 'tdcc';
 
 // Individual asset entry
 export interface Asset {
@@ -20,6 +24,13 @@ export interface Asset {
   symbol?: string;           // Stock symbol for automatic price fetching (e.g., "AAPL", "0050.TW")
   shares?: number;           // Number of shares (for stocks)
   expectedReturn?: number;   // Expected annual return rate in percentage (e.g., 7 for 7%)
+  // Funds only. Units are kept in `shares`; value = units × nav × navFxRate.
+  fundSource?: FundSource;   // Where the NAV comes from: domestic (SITCA) or offshore (TDCC)
+  fundCode?: string;         // Fund code in that source
+  nav?: number;              // Latest net asset value per unit, in navCurrency
+  navCurrency?: string;      // Currency of the NAV, e.g. TWD, USD, EUR
+  navDate?: string;          // Date of the NAV (YYYY-MM-DD)
+  navFxRate?: number;        // NAV currency to asset currency (1 for TWD and USD funds)
   notes?: string;            // Optional notes
   lastUpdated: string;       // ISO date string
 }
@@ -144,6 +155,7 @@ export const ASSET_TYPE_CONFIG: Record<AssetType, { label: string; color: string
   stock_us: { label: 'US Stocks', color: '#6366f1', icon: '📊' },
   liability: { label: 'Liability', color: '#ef4444', icon: '💳' },
   us_tbills: { label: 'US T-Bills', color: '#8b5cf6', icon: '🏛️' },
+  fund: { label: 'Funds', color: '#f59e0b', icon: '🧺' },
 };
 
 // Default exchange rate (can be updated)
