@@ -1,8 +1,9 @@
 import { Asset, Currency, FundSource } from '@/types';
 
 /**
- * Fund NAV (net asset value) parsing for Taiwan's free open data files:
- * - Domestic funds: SITCA (投信投顧公會) daily NAV file
+ * Fund NAV (net asset value) parsing:
+ * - All funds sold in Taiwan: Anue (鉅亨網, fund.api.cnyes.com) JSON, no key needed
+ * - Domestic funds: SITCA (投信投顧公會) daily NAV file (full list on weekdays only)
  * - Offshore funds: TDCC (集保結算所) offshore fund NAV file
  *
  * Columns are found by their header names, not by position, so a reordered
@@ -210,6 +211,8 @@ export function parseNavTable(text: string, source: FundSource): FundNavRecord[]
     return index === undefined ? '' : (row[index] ?? '').trim();
   };
 
+  // SITCA reuses one 基金代號 for funds of different companies, so the
+  // 受益憑證代號 (ISIN) is the key when the file has one.
   const latest = new Map<string, FundNavRecord>();
   for (const row of rows.slice(headerIndex + 1)) {
     const code = cell(row, 'code');
@@ -227,8 +230,9 @@ export function parseNavTable(text: string, source: FundSource): FundNavRecord[]
       currency: normalizeCurrency(cell(row, 'currency')),
       ...(isin ? { isin } : {}),
     };
-    const previous = latest.get(code);
-    if (!previous || record.date >= previous.date) latest.set(code, record);
+    const key = isin || code;
+    const previous = latest.get(key);
+    if (!previous || record.date >= previous.date) latest.set(key, record);
   }
   return Array.from(latest.values());
 }
@@ -261,9 +265,88 @@ export function searchFunds(records: FundNavRecord[], query: string, limit = 20)
   return scored.slice(0, limit).map((s) => s.record);
 }
 
+/** Find a fund by its ISIN (preferred, unique) or its code. */
 export function findFundByCode(records: FundNavRecord[], code: string): FundNavRecord | undefined {
   const target = normalizeQuery(code);
-  return records.find((r) => normalizeQuery(r.code) === target);
+  if (!target) return undefined;
+  return (
+    records.find((r) => r.isin && normalizeQuery(r.isin) === target) ||
+    records.find((r) => normalizeQuery(r.code) === target)
+  );
+}
+
+/** The code to save with a fund asset: the ISIN for SITCA (codes repeat there), else the code. */
+export function fundCodeToSave(record: FundNavRecord): string {
+  return record.source === 'sitca' && record.isin ? record.isin : record.code;
+}
+
+// ---------- Anue (鉅亨網) JSON ----------
+
+/** A Unix time in seconds as a YYYY-MM-DD date in Taipei time. */
+export function taipeiDateFromUnix(seconds: unknown): string {
+  const value = Number(seconds);
+  if (!Number.isFinite(value) || value <= 0) return '';
+  return new Date(value * 1000 + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+function plainText(value: unknown): string {
+  return typeof value === 'string' ? value.replace(/<[^>]*>/g, '').trim() : '';
+}
+
+function positiveNumber(value: unknown): number | null {
+  const n = typeof value === 'string' ? Number(value.replace(/,/g, '')) : Number(value);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/**
+ * Parse Anue's fund search (GET /fund/api/v2/search/fund?fundName=…&page=1).
+ * Names carry <mark> tags around the matched words, which are removed.
+ */
+export function parseCnyesSearch(json: unknown): FundNavRecord[] {
+  const rows = (json as { items?: { data?: unknown } } | null)?.items?.data;
+  if (!Array.isArray(rows)) return [];
+  const records: FundNavRecord[] = [];
+  for (const row of rows as Array<Record<string, unknown>>) {
+    const code = plainText(row?.cnyesId);
+    const name = plainText(row?.displayNameLocal);
+    const nav = positiveNumber(row?.nav);
+    if (!code || !name || nav === null) continue;
+    records.push({
+      source: 'cnyes',
+      code,
+      name,
+      nav,
+      date: taipeiDateFromUnix(row.priceDate),
+      currency: normalizeCurrency(plainText(row.classCurrency) || plainText(row.classCurrencyLocal)),
+    });
+  }
+  return records;
+}
+
+/** Parse one fund's NAV from Anue (GET /fund/api/v1/funds/{cnyesId}/nav). */
+export function parseCnyesNav(json: unknown): FundNavRecord | null {
+  const item = (json as { items?: Record<string, unknown> } | null)?.items;
+  if (!item || typeof item !== 'object') return null;
+  const code = plainText(item.cnyesId);
+  const navList = Array.isArray(item.nav) ? item.nav : [];
+  const nav = positiveNumber(item.dayPrice) ?? positiveNumber(navList[0]);
+  if (!code || nav === null) return null;
+  const isin = plainText(item.isin);
+  return {
+    source: 'cnyes',
+    code,
+    name: plainText(item.displayNameLocal) || code,
+    nav,
+    date: taipeiDateFromUnix(item.priceDate),
+    currency: normalizeCurrency(plainText(item.classCurrency) || plainText(item.classCurrencyName)),
+    ...(isin ? { isin } : {}),
+  };
+}
+
+/** The longest word of a query, sent to Anue's name search (it matches one phrase). */
+export function cnyesSearchTerm(query: string): string {
+  const words = query.normalize('NFKC').trim().split(/\s+/).filter(Boolean);
+  return words.reduce((longest, word) => (word.length > longest.length ? word : longest), '');
 }
 
 /**

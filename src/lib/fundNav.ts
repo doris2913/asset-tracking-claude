@@ -5,23 +5,30 @@ import { fetchWithProxy, fetchRateToTWD } from '@/lib/yahooFinance';
 import {
   FundNavRecord,
   applyFundQuote,
+  cnyesSearchTerm,
   decodeCsvBytes,
   findFundByCode,
   needsFxRate,
+  parseCnyesNav,
+  parseCnyesSearch,
   parseNavTable,
+  searchFunds,
 } from '@/utils/fundNav';
 
 /**
- * Free NAV files (government open data, updated every business day).
- * These hosts must be in the Cloudflare Worker's ALLOWED_HOSTS.
+ * Where NAVs come from. These hosts must be in the Cloudflare Worker's ALLOWED_HOSTS.
+ * - Anue (鉅亨網) answers per fund, covers domestic and offshore funds, every day.
+ * - The two open data files are the fallback when Anue can't be reached.
+ *   SITCA's file lists every domestic fund on weekdays but only a few dozen on weekends.
  */
-export const FUND_SOURCES: Record<FundSource, { urls: string[] }> = {
+export const CNYES_API = 'https://fund.api.cnyes.com/fund/api';
+
+type FileSource = Exclude<FundSource, 'cnyes'>;
+
+export const FUND_SOURCES: Record<FileSource, { urls: string[] }> = {
   // 投信投顧公會：國內投信基金每日淨值 (data.gov.tw 11109)
   sitca: {
-    urls: [
-      'https://www.sitca.org.tw/MemberK0000/F/03/nav.csv',
-      'https://members.sitca.org.tw/OPF/K0000/files/F/03/nav.csv',
-    ],
+    urls: ['https://www.sitca.org.tw/MemberK0000/F/03/nav.csv'],
   },
   // 集保結算所：境外基金淨值 (opendata id 3-4)
   tdcc: {
@@ -29,12 +36,68 @@ export const FUND_SOURCES: Record<FundSource, { urls: string[] }> = {
   },
 };
 
+const JSON_TIMEOUT_MS = 12000;
+
+async function readJson(response: Response): Promise<unknown> {
+  const text = await response.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error('Not JSON');
+  }
+}
+
+/** Search Anue (鉅亨網) for funds by name; covers domestic and offshore funds. */
+export async function searchCnyesFunds(query: string): Promise<FundNavRecord[]> {
+  const term = cnyesSearchTerm(query);
+  if (!term) return [];
+  const url = `${CNYES_API}/v2/search/fund?fundName=${encodeURIComponent(term)}&page=1`;
+  const records = await fetchWithProxy(url, async (response) => parseCnyesSearch(await readJson(response)), {
+    timeoutMs: JSON_TIMEOUT_MS,
+    label: 'Fund search',
+  });
+  // Anue matches one phrase; with several words, keep the funds that have all of them
+  if (query.trim().split(/\s+/).length > 1) {
+    const filtered = searchFunds(records, query);
+    if (filtered.length > 0) return filtered;
+  }
+  return records;
+}
+
+/** Latest NAV of one fund from Anue (鉅亨網), by its Anue id (e.g. A36004, offshore ones contain a comma). */
+export async function fetchCnyesNav(cnyesId: string): Promise<FundNavRecord | null> {
+  // The id is sent as it is: Anue answers 404 when an offshore id's comma is encoded
+  const url = `${CNYES_API}/v1/funds/${cnyesId.trim()}/nav`;
+  return fetchWithProxy(url, async (response) => parseCnyesNav(await readJson(response)), {
+    timeoutMs: JSON_TIMEOUT_MS,
+    label: 'Fund NAV',
+  });
+}
+
+/**
+ * Search every source: Anue first; when Anue can't be reached, the SITCA and
+ * TDCC files. Returns the records and whether the fallback was used.
+ */
+export async function searchAllFunds(query: string): Promise<{ records: FundNavRecord[]; fallback: boolean }> {
+  try {
+    return { records: await searchCnyesFunds(query), fallback: false };
+  } catch (error) {
+    console.warn('[Fund search] Anue failed, trying the open data files:', error);
+  }
+  const tables = await Promise.allSettled([loadFundNavs('sitca'), loadFundNavs('tdcc')]);
+  const all = tables.flatMap((t) => (t.status === 'fulfilled' ? t.value : []));
+  if (all.length === 0 && tables.every((t) => t.status === 'rejected')) {
+    throw new Error('Could not reach any fund NAV source');
+  }
+  return { records: searchFunds(all, query), fallback: true };
+}
+
 const CACHE_MS = 10 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 30000;
-const cache = new Map<FundSource, { at: number; records: FundNavRecord[] }>();
+const cache = new Map<FileSource, { at: number; records: FundNavRecord[] }>();
 
 /** Load all NAVs from one source (cached for 10 minutes). */
-export async function loadFundNavs(source: FundSource, force = false): Promise<FundNavRecord[]> {
+export async function loadFundNavs(source: FileSource, force = false): Promise<FundNavRecord[]> {
   const cached = cache.get(source);
   if (!force && cached && Date.now() - cached.at < CACHE_MS) return cached.records;
 
@@ -74,21 +137,39 @@ export async function refreshFundAssets(assets: Asset[]): Promise<FundRefreshRes
   const result: FundRefreshResult = { updates: {}, updated: [], failed: [] };
   if (funds.length === 0) return result;
 
-  const sources = Array.from(new Set(funds.map((f) => f.fundSource as FundSource)));
-  const tables = new Map<FundSource, FundNavRecord[]>();
-  await Promise.all(
-    sources.map(async (source) => {
+  const fileSources = Array.from(
+    new Set(funds.map((f) => f.fundSource as FundSource).filter((s): s is FileSource => s !== 'cnyes'))
+  );
+  const tables = new Map<FileSource, FundNavRecord[]>();
+  const cnyesRecords = new Map<string, FundNavRecord | null>();
+  await Promise.all([
+    ...fileSources.map(async (source) => {
       try {
         tables.set(source, await loadFundNavs(source, true));
       } catch (error) {
         console.warn(`[Fund NAV] ${source} failed:`, error);
       }
-    })
-  );
+    }),
+    ...funds
+      .filter((f) => f.fundSource === 'cnyes')
+      .map(async (f) => {
+        const id = f.fundCode as string;
+        if (cnyesRecords.has(id)) return;
+        cnyesRecords.set(id, null);
+        try {
+          cnyesRecords.set(id, await fetchCnyesNav(id));
+        } catch (error) {
+          console.warn(`[Fund NAV] Anue ${id} failed:`, error);
+        }
+      }),
+  ]);
 
   const fxRates = new Map<string, number | null>();
   for (const fund of funds) {
-    const record = findFundByCode(tables.get(fund.fundSource as FundSource) || [], fund.fundCode as string);
+    const record =
+      fund.fundSource === 'cnyes'
+        ? cnyesRecords.get(fund.fundCode as string) || undefined
+        : findFundByCode(tables.get(fund.fundSource as FileSource) || [], fund.fundCode as string);
     if (!record) {
       result.failed.push(fund.name);
       continue;

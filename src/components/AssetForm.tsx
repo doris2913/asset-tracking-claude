@@ -4,14 +4,14 @@ import { useState, useEffect, useCallback } from 'react';
 import { Asset, AssetType, Currency, FundSource } from '@/types';
 import { useI18n } from '@/i18n';
 import { fetchStockQuote, fetchRateToTWD } from '@/lib/yahooFinance';
-import { loadFundNavs } from '@/lib/fundNav';
+import { searchAllFunds } from '@/lib/fundNav';
 import {
   FundNavRecord,
   fundAssetCurrency,
+  fundCodeToSave,
   fundValue,
   needsFxRate,
   normalizeCurrency,
-  searchFunds,
 } from '@/utils/fundNav';
 
 const NAV_CURRENCIES = ['TWD', 'USD', 'EUR', 'JPY', 'CNY', 'AUD', 'ZAR', 'GBP', 'HKD', 'NZD', 'CAD', 'SGD', 'CHF'];
@@ -46,7 +46,7 @@ export default function AssetForm({ asset, onSubmit, onCancel }: AssetFormProps)
   const [priceStatus, setPriceStatus] = useState<string>('');
 
   // Funds
-  const [fundSource, setFundSource] = useState<FundSource>(asset?.fundSource || 'sitca');
+  const [fundSource, setFundSource] = useState<FundSource>(asset?.fundSource || 'cnyes');
   const [fundCode, setFundCode] = useState(asset?.fundCode || '');
   const [nav, setNav] = useState(asset?.nav?.toString() || '');
   const [navCurrency, setNavCurrency] = useState(asset?.navCurrency || 'TWD');
@@ -102,15 +102,17 @@ export default function AssetForm({ asset, onSubmit, onCancel }: AssetFormProps)
     if (!fundQuery.trim()) return;
     setIsSearchingFunds(true);
     setFundResults([]);
-    setFundStatus(zh ? '正在下載淨值資料（檔案較大，約需 10 秒）...' : 'Downloading NAV data (large file, about 10 s)...');
+    setFundStatus(zh ? '搜尋中...' : 'Searching...');
     try {
-      const records = await loadFundNavs(fundSource);
-      const results = searchFunds(records, fundQuery);
+      const { records: results, fallback } = await searchAllFunds(fundQuery);
       setFundResults(results);
+      const note = fallback
+        ? (zh ? '（鉅亨網連不上，改用政府開放資料，週末境內基金可能不齊）' : ' (Anue unreachable, used open data files)')
+        : '';
       setFundStatus(
-        results.length > 0
+        (results.length > 0
           ? (zh ? `找到 ${results.length} 檔，點一下選擇` : `Found ${results.length}, tap one to pick it`)
-          : (zh ? '找不到符合的基金，換個關鍵字或換境內/境外試試' : 'No match. Try other words or the other source')
+          : (zh ? '找不到符合的基金，換個關鍵字試試（例如只打「安聯台灣」）' : 'No match. Try fewer or other words')) + note
       );
     } catch (error) {
       console.error(error);
@@ -125,7 +127,8 @@ export default function AssetForm({ asset, onSubmit, onCancel }: AssetFormProps)
   };
 
   const handlePickFund = (record: FundNavRecord) => {
-    setFundCode(record.code);
+    setFundSource(record.source);
+    setFundCode(fundCodeToSave(record));
     setNav(record.nav.toString());
     setNavCurrency(record.currency);
     setNavDate(record.date);
@@ -350,22 +353,6 @@ export default function AssetForm({ asset, onSubmit, onCancel }: AssetFormProps)
         <>
           <div>
             <label className="label">{zh ? '找基金（自動抓淨值）' : 'Find the fund (NAV fetched automatically)'}</label>
-            <div className="flex space-x-2 mb-2">
-              <button
-                type="button"
-                onClick={() => { setFundSource('sitca'); setFundResults([]); }}
-                className={`btn flex-1 ${fundSource === 'sitca' ? 'btn-primary' : 'btn-secondary'}`}
-              >
-                {zh ? '境內基金' : 'Domestic'}
-              </button>
-              <button
-                type="button"
-                onClick={() => { setFundSource('tdcc'); setFundResults([]); }}
-                className={`btn flex-1 ${fundSource === 'tdcc' ? 'btn-primary' : 'btn-secondary'}`}
-              >
-                {zh ? '境外基金' : 'Offshore'}
-              </button>
-            </div>
             <div className="flex space-x-2">
               <input
                 type="text"
@@ -391,14 +378,14 @@ export default function AssetForm({ asset, onSubmit, onCancel }: AssetFormProps)
             </div>
             <p className="text-xs text-gray-500 mt-1">
               {zh
-                ? '境內基金資料來自投信投顧公會，境外基金來自集保結算所，每個營業日更新。'
-                : 'Domestic NAVs from SITCA, offshore NAVs from TDCC, updated every business day.'}
+                ? '境內、境外基金都查得到，淨值來自鉅亨網；連不上時改用投信投顧公會和集保結算所的開放資料。'
+                : 'Domestic and offshore funds. NAVs from Anue (cnyes); SITCA and TDCC open data as a fallback.'}
             </p>
             {fundStatus && <p className="text-xs mt-1 text-gray-600 dark:text-gray-300">{fundStatus}</p>}
             {fundResults.length > 0 && (
               <ul className="mt-2 max-h-60 overflow-y-auto border border-gray-200 dark:border-gray-700 rounded-lg divide-y divide-gray-100 dark:divide-gray-700">
                 {fundResults.map((record) => (
-                  <li key={`${record.source}-${record.code}`}>
+                  <li key={`${record.source}-${record.code}-${record.isin || ''}`}>
                     <button
                       type="button"
                       onClick={() => handlePickFund(record)}

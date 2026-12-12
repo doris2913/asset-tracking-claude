@@ -2,16 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { Asset } from '@/types';
 import {
   applyFundQuote,
+  cnyesSearchTerm,
   decodeCsvBytes,
   findFundByCode,
+  fundCodeToSave,
   fundAssetCurrency,
   fundValue,
   needsFxRate,
   normalizeCurrency,
   normalizeNavDate,
+  parseCnyesNav,
+  parseCnyesSearch,
   parseCsv,
   parseNavTable,
   searchFunds,
+  taipeiDateFromUnix,
 } from '@/utils/fundNav';
 
 // Header and rows in the same shape as the TDCC offshore fund file (id 3-4)
@@ -170,5 +175,116 @@ describe('fund value', () => {
     const usd = applyFundQuote(fund({ shares: 10 }), findFundByCode(records, 'ABC123')!);
     expect(usd).toMatchObject({ currency: 'USD', value: 12345, navFxRate: 1 });
     expect(applyFundQuote(fund({ shares: 10 }), findFundByCode(records, '000AMEEBEI')!)).toBeNull();
+  });
+
+  it('keeps SITCA funds that share a code apart by their ISIN', () => {
+    const csv =
+      SITCA_CSV +
+      '2026/12/11,A0020,別家投信,34567890,AL15,別家債券基金,10.2,0,0,AA3,新臺幣,TW000T0009Z9\r\n';
+    const records = parseNavTable(csv, 'sitca');
+    expect(records.filter((r) => r.code === 'AL15').map((r) => r.name).sort()).toEqual(['別家債券基金', '安聯台灣科技基金']);
+    const allianz = records.find((r) => r.name === '安聯台灣科技基金')!;
+    expect(fundCodeToSave(allianz)).toBe('TW000T0002B2');
+    expect(findFundByCode(records, 'TW000T0002B2')?.name).toBe('安聯台灣科技基金');
+    expect(findFundByCode(records, 'TW000T0009Z9')?.name).toBe('別家債券基金');
+  });
+});
+
+// Shapes as Anue (fund.api.cnyes.com) answered on 2026-12-12
+const CNYES_SEARCH = {
+  statusCode: 200,
+  message: '成功',
+  items: {
+    total: 2,
+    data: [
+      {
+        cnyesId: 'A36004',
+        nav: 516.31,
+        prevPrice: 562.62,
+        displayNameLocal: '<mark>安聯台灣科技</mark>基金',
+        priceDate: 1796918400,
+        classCurrencyLocal: '新台幣',
+      },
+      {
+        cnyesId: 'B16,009',
+        nav: '12.34',
+        displayNameLocal: '<mark>安聯</mark>收益成長基金-AM穩定月收類股(美元)',
+        priceDate: 1796918400,
+        classCurrencyLocal: '美元',
+      },
+      { cnyesId: 'X1', nav: null, displayNameLocal: '沒有淨值的基金', priceDate: 1796918400 },
+    ],
+  },
+};
+
+const CNYES_NAV = {
+  statusCode: 200,
+  message: '成功',
+  items: {
+    cnyesId: 'A36004',
+    isin: 'TW000T3604Y3',
+    onshore: true,
+    classCurrency: 'TWD',
+    classCurrencyName: '新台幣',
+    displayNameLocal: '安聯台灣科技基金',
+    priceDate: 1796918400,
+    dayPrice: 516.31,
+    prevPrice: 562.62,
+    nav: [516.31, 562.62, 554.72],
+  },
+};
+
+describe('Anue (cnyes) fund data', () => {
+  it('reads Unix times as Taipei dates', () => {
+    expect(taipeiDateFromUnix(1796918400)).toBe('2026-12-11');
+    expect(taipeiDateFromUnix(undefined)).toBe('');
+  });
+
+  it('parses search results, removing the highlight tags', () => {
+    const records = parseCnyesSearch(CNYES_SEARCH);
+    expect(records).toEqual([
+      { source: 'cnyes', code: 'A36004', name: '安聯台灣科技基金', nav: 516.31, date: '2026-12-11', currency: 'TWD' },
+      {
+        source: 'cnyes',
+        code: 'B16,009',
+        name: '安聯收益成長基金-AM穩定月收類股(美元)',
+        nav: 12.34,
+        date: '2026-12-11',
+        currency: 'USD',
+      },
+    ]);
+    expect(parseCnyesSearch({ items: { data: 'x' } })).toEqual([]);
+    expect(parseCnyesSearch(null)).toEqual([]);
+  });
+
+  it('parses one fund\'s NAV', () => {
+    expect(parseCnyesNav(CNYES_NAV)).toEqual({
+      source: 'cnyes',
+      code: 'A36004',
+      name: '安聯台灣科技基金',
+      nav: 516.31,
+      date: '2026-12-11',
+      currency: 'TWD',
+      isin: 'TW000T3604Y3',
+    });
+    const noDayPrice = { items: { ...CNYES_NAV.items, dayPrice: undefined } };
+    expect(parseCnyesNav(noDayPrice)?.nav).toBe(516.31);
+    expect(parseCnyesNav({ items: { cnyesId: 'A1', nav: [] } })).toBeNull();
+  });
+
+  it('sends the longest word of a query to the name search', () => {
+    expect(cnyesSearchTerm('安聯 台灣科技')).toBe('台灣科技');
+    expect(cnyesSearchTerm('  安聯台灣科技  ')).toBe('安聯台灣科技');
+    expect(cnyesSearchTerm('   ')).toBe('');
+  });
+
+  it('applies an Anue NAV to a fund asset', () => {
+    const record = parseCnyesNav(CNYES_NAV)!;
+    expect(applyFundQuote(fund({ shares: 100, fundSource: 'cnyes', fundCode: 'A36004' }), record)).toMatchObject({
+      nav: 516.31,
+      navDate: '2026-12-11',
+      currency: 'TWD',
+      value: 51631,
+    });
   });
 });
