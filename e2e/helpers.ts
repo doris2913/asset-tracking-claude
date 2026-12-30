@@ -6,7 +6,7 @@ export const BASE = '/asset-tracking-claude/';
 const ORIGIN = 'http://127.0.0.1:4173';
 
 /** Seeds localStorage, blocks outside network and records console errors. */
-export async function openDashboard(page: Page): Promise<string[]> {
+export async function openDashboard(page: Page, path: string = BASE): Promise<string[]> {
   const errors: string[] = [];
   page.on('console', (msg) => {
     if (msg.type() === 'error') errors.push(msg.text());
@@ -22,7 +22,7 @@ export async function openDashboard(page: Page): Promise<string[]> {
   }, JSON.stringify(data));
   await page.addInitScript(installCanvasTextRecorder);
 
-  await page.goto(BASE);
+  await page.goto(path);
   return errors;
 }
 

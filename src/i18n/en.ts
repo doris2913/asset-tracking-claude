@@ -294,6 +294,15 @@ export const en = {
     preview: 'Preview',
     snapshotNote: 'Historical snapshots will use this split date to correctly calculate chart values with split-adjusted prices.',
     apply: 'Apply Split',
+    logTitle: 'Split history',
+    logHint: 'Splits you recorded with the Split button. The growth analysis uses them to compare shares before and after a split.',
+    sharesBeforeAfter: 'Shares',
+    ratio: 'Ratio (old → new)',
+    adjustShares: 'Also change current shares of {name} from {from} to {to}',
+    revertShares: 'Also put current shares of {name} back from {from} to {to}',
+    notHeld: 'You no longer hold {symbol}, so no shares will change.',
+    deleteTitle: 'Delete this split?',
+    deleteHint: 'Without it, the growth analysis treats shares before {date} as if no split happened.',
   },
 
   // Allocation Comparison

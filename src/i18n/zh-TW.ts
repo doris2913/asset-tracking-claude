@@ -296,6 +296,15 @@ export const zhTW: Translations = {
     preview: '預覽',
     snapshotNote: '系統會根據分拆日期，在計算圖表時自動為分拆前的快照調整股數，以配合分拆調整後的價格。',
     apply: '套用分拆',
+    logTitle: '分拆紀錄',
+    logHint: '用「分拆」按鈕登記過的股票分拆。資產成長分析會用它們比較分拆前後的股數。',
+    sharesBeforeAfter: '股數',
+    ratio: '比例（舊 → 新）',
+    adjustShares: '同時把 {name} 的目前股數從 {from} 改成 {to}',
+    revertShares: '同時把 {name} 的目前股數從 {from} 還原成 {to}',
+    notHeld: '目前沒有持有 {symbol}，不會改動任何股數。',
+    deleteTitle: '要刪除這筆分拆紀錄嗎？',
+    deleteHint: '刪除後，資產成長分析會把 {date} 以前的股數當作沒有分拆過。',
   },
 
   // Allocation Comparison
