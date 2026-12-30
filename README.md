@@ -177,6 +177,23 @@ The Worker only forwards to the stock API hosts and only answers your own site, 
 | US T-Bills | US Treasury Bills | USD |
 | Liability | Mortgages, loans, debts | TWD/USD |
 
+## Browser Tests
+
+Every pull request opens the built site in real browsers before it can be merged
+(the "Browser test" job in `.github/workflows/ci.yml`): WebKit at iPhone sizes
+(390×844 and 375×667), Chromium at iPhone size and a desktop window. The tests
+load about six years of sample data, switch each chart range, tap the charts and
+check that tooltips show real amounts, date labels don't overlap and the console
+has no errors. Screenshots are kept as the `browser-screenshots` artifact.
+
+Run them locally:
+
+```bash
+npm run build
+npx playwright install webkit chromium
+npm run test:e2e
+```
+
 ## Deployment on GitHub Pages
 
 The site is built and deployed by `.github/workflows/deploy.yml` on every push to `main`.
