@@ -24,25 +24,30 @@ test('split history lists the recorded split and can fix or delete it', async ({
       };
     });
 
-  // Fix the ratio to 1 → 5 and let it correct the current shares (120 → 150).
+  // Shares bought after the split are part of today's holding, so the
+  // correction scales today's shares: today × 5 / 4.
+  const today = (await storedShares()).shares as number;
+  const corrected = (today / 4) * 5;
+
+  // Fix the ratio to 1 → 5 and let it correct the current shares.
   await row.getByRole('button', { name: '編輯' }).click();
   await row.getByLabel('比例（舊 → 新） new').fill('5');
   const adjust = row.getByRole('checkbox');
   await expect(adjust).toBeChecked();
-  await expect(row).toContainText('從 120 改成 150');
+  await expect(row).toContainText(`從 ${today} 改成 ${corrected}`);
   await saveShot(card, testInfo, 'split-edit');
   await row.getByRole('button', { name: '儲存' }).click();
   await expect(row).toContainText('1 → 5');
   await expect(row).toContainText('30 → 150');
-  expect(await storedShares()).toMatchObject({ shares: 150, events: [{ ratio: 5, date: '2024-06-10' }] });
+  expect(await storedShares()).toMatchObject({ shares: corrected, events: [{ ratio: 5, date: '2024-06-10' }] });
 
   // Delete it without touching the shares.
   await row.getByRole('button', { name: '刪除' }).click();
-  await expect(row).toContainText('還原成 30');
+  await expect(row).toContainText(`從 ${corrected} 還原成 ${corrected / 5}`);
   await row.getByRole('checkbox').uncheck();
   await row.getByRole('button', { name: '刪除' }).last().click();
   await expect(card).toHaveCount(0);
-  expect(await storedShares()).toEqual({ shares: 150, events: [] });
+  expect(await storedShares()).toEqual({ shares: corrected, events: [] });
 
   expect(errors, 'console errors').toEqual([]);
 });
