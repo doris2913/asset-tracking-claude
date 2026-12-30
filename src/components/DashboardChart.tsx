@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -17,6 +17,15 @@ import { ChartDataPoint, Currency } from '@/types';
 import { formatCurrency } from '@/utils/calculations';
 import { useI18n } from '@/i18n';
 import { useChartTheme } from '@/contexts/ChartThemeContext';
+import {
+  CHART_RANGES,
+  ChartRange,
+  POINT_DOT_THRESHOLD,
+  formatTick,
+  monthTicks,
+  parseChartDate,
+  selectChartIndices,
+} from '@/utils/chartRange';
 
 ChartJS.register(
   CategoryScale,
@@ -48,6 +57,13 @@ export default function DashboardChart({
   const { t } = useI18n();
   const { theme } = useChartTheme();
   const lineColors = theme.lineColors;
+  const [range, setRange] = useState<ChartRange>('1y');
+
+  // Display-only filtering: stored snapshots are never changed.
+  const indices = useMemo(
+    () => selectChartIndices(snapshotValues.map((p) => p.date), range),
+    [snapshotValues, range]
+  );
 
   if (snapshotValues.length === 0) {
     return (
@@ -60,51 +76,68 @@ export default function DashboardChart({
     );
   }
 
-  const labels = snapshotValues.map((point) => point.label || point.date);
+  const pick = (series: ChartDataPoint[]) =>
+    indices
+      .filter((i) => series[i] !== undefined)
+      .map((i) => ({ x: parseChartDate(series[i].date).getTime(), y: series[i].value }));
+
   // Store full dates for tooltip display
-  const fullDates = snapshotValues.map((point) => point.date);
+  const fullDates = indices.map((i) => snapshotValues[i].date);
+  const xs = indices.map((i) => parseChartDate(snapshotValues[i].date).getTime());
+  const xMin = xs.length > 0 ? xs[0] : 0;
+  const xMax = xs.length > 0 ? xs[xs.length - 1] : 0;
+  const { ticks: tickValues, stepMonths } = monthTicks(xMin, xMax);
+
+  // Many points: lines only, values still shown on hover.
+  const showDots = indices.length <= POINT_DOT_THRESHOLD;
+  const radius = (r: number) => (showDots ? r : 0);
+
+  const rangeLabels: Record<ChartRange, string> = {
+    '1y': t.chart.range1Y,
+    '3y': t.chart.range3Y,
+    all: t.chart.rangeAll,
+  };
 
   const data = {
-    labels,
     datasets: [
       {
         label: t.chart.snapshotValue,
-        data: snapshotValues.map((point) => point.value),
+        data: pick(snapshotValues),
         borderColor: lineColors.snapshotValue,
         backgroundColor: lineColors.snapshotValueBg,
         fill: true,
         tension: 0.4,
-        pointRadius: 4,
+        pointRadius: radius(4),
         pointHoverRadius: 6,
       },
       {
         label: t.chart.currentValue,
-        data: currentValues.map((point) => point.value),
+        data: pick(currentValues),
         borderColor: lineColors.currentValue,
         backgroundColor: 'transparent',
         tension: 0.4,
-        pointRadius: 3,
+        pointRadius: radius(3),
         pointHoverRadius: 5,
         borderWidth: 2,
       },
       {
         label: t.chart.movingAverage3M,
-        data: movingAverage3M.map((point) => point.value),
+        data: pick(movingAverage3M),
         borderColor: lineColors.movingAverage3M,
         backgroundColor: 'transparent',
         borderDash: [5, 5],
         tension: 0.4,
-        pointRadius: 2,
+        pointRadius: radius(2),
         pointHoverRadius: 4,
       },
       {
         label: t.chart.movingAverage1Y,
-        data: movingAverage1Y.map((point) => point.value),
+        data: pick(movingAverage1Y),
         borderColor: lineColors.movingAverage1Y,
         backgroundColor: 'transparent',
         borderDash: [10, 5],
         tension: 0.4,
-        pointRadius: 2,
+        pointRadius: radius(2),
         pointHoverRadius: 4,
       },
     ],
@@ -115,6 +148,7 @@ export default function DashboardChart({
     maintainAspectRatio: false,
     interaction: {
       mode: 'index' as const,
+      axis: 'x' as const,
       intersect: false,
     },
     plugins: {
@@ -138,7 +172,7 @@ export default function DashboardChart({
                 day: 'numeric',
               });
             }
-            return context[0].label;
+            return formatTick(context[0].parsed.x, 0);
           },
           label: function (context: any) {
             const value = context.raw as number;
@@ -160,6 +194,18 @@ export default function DashboardChart({
         },
       },
       x: {
+        type: 'linear' as const,
+        min: xMin,
+        max: xMax,
+        afterBuildTicks: (axis: any) => {
+          axis.ticks = tickValues.map((value) => ({ value }));
+        },
+        ticks: {
+          callback: function (value: any) {
+            return formatTick(Number(value), stepMonths);
+          },
+          maxRotation: 0,
+        },
         grid: {
           display: false,
         },
@@ -168,8 +214,27 @@ export default function DashboardChart({
   };
 
   return (
-    <div className="h-80">
-      <Line ref={chartRef} data={data} options={options} />
+    <div>
+      <div className="flex justify-end gap-1 mb-2" role="group" aria-label={t.chart.rangeLabel}>
+        {CHART_RANGES.map((r) => (
+          <button
+            key={r}
+            type="button"
+            onClick={() => setRange(r)}
+            aria-pressed={range === r}
+            className={`px-3 py-1 text-sm rounded-md transition-colors ${
+              range === r
+                ? 'bg-blue-600 text-white'
+                : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600'
+            }`}
+          >
+            {rangeLabels[r]}
+          </button>
+        ))}
+      </div>
+      <div className="h-80">
+        <Line ref={chartRef} data={data} options={options} />
+      </div>
     </div>
   );
 }

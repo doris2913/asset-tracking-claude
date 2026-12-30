@@ -265,6 +265,10 @@ export const zhTW: Translations = {
     currentValue: '目前價值',
     movingAverage3M: '3個月移動平均',
     movingAverage1Y: '1年移動平均',
+    rangeLabel: '時間範圍',
+    range1Y: '1 年',
+    range3Y: '3 年',
+    rangeAll: '全部',
   },
 
   // Allocation Settings
