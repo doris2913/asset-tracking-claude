@@ -16,7 +16,8 @@ import { Line } from 'react-chartjs-2';
 import { ChartDataPoint, Currency } from '@/types';
 import { useI18n } from '@/i18n';
 import { useChartTheme } from '@/contexts/ChartThemeContext';
-import { CHART_RANGES, ChartRange } from '@/utils/chartRange';
+import { ChartRange } from '@/utils/chartRange';
+import ChartRangeButtons from '@/components/ChartRangeButtons';
 import { buildGrowthChartConfig } from '@/utils/growthChartConfig';
 
 ChartJS.register(
@@ -75,31 +76,9 @@ export default function DashboardChart({
     lineColors
   );
 
-  const rangeLabels: Record<ChartRange, string> = {
-    '1y': t.chart.range1Y,
-    '3y': t.chart.range3Y,
-    all: t.chart.rangeAll,
-  };
-
   return (
     <div>
-      <div className="flex justify-end gap-1 mb-2" role="group" aria-label={t.chart.rangeLabel}>
-        {CHART_RANGES.map((r) => (
-          <button
-            key={r}
-            type="button"
-            onClick={() => setRange(r)}
-            aria-pressed={range === r}
-            className={`px-3 py-1 text-sm rounded-md transition-colors ${
-              range === r
-                ? 'bg-blue-600 text-white'
-                : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600'
-            }`}
-          >
-            {rangeLabels[r]}
-          </button>
-        ))}
-      </div>
+      <ChartRangeButtons range={range} onChange={setRange} />
       <div className="h-80">
         <Line ref={chartRef} data={data} options={options} />
       </div>

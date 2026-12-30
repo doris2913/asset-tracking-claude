@@ -269,6 +269,7 @@ export const zhTW: Translations = {
     range1Y: '1 年',
     range3Y: '3 年',
     rangeAll: '全部',
+    total: '總計',
   },
 
   // Allocation Settings
