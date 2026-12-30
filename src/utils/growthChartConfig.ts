@@ -1,16 +1,14 @@
 // Builds the Chart.js data and options for the asset growth chart.
 // Kept free of React so it can be tested with a real Chart.js instance.
-import { toFont } from 'chart.js/helpers';
 import { ChartDataPoint, Currency } from '@/types';
 import { formatCurrency } from '@/utils/calculations';
 import {
   ChartRange,
   POINT_DOT_THRESHOLD,
-  fitMonthTicks,
-  formatTick,
   parseChartDate,
   selectChartIndices,
 } from '@/utils/chartRange';
+import { buildDateAxis, tooltipDate } from '@/utils/dateAxis';
 
 export interface GrowthChartSeries {
   snapshotValues: ChartDataPoint[];
@@ -54,9 +52,6 @@ export function buildGrowthChartConfig(
   const xs = indices.map((i) => parseChartDate(series.snapshotValues[i].date).getTime());
   const xMin = xs.length > 0 ? xs[0] : 0;
   const xMax = xs.length > 0 ? xs[xs.length - 1] : 0;
-  // Chosen when the axis knows its pixel width (see afterBuildTicks), so
-  // labels never overlap on a narrow phone screen.
-  let stepMonths = 1;
 
   // Many points: lines only, values still shown on hover.
   const showDots = indices.length <= POINT_DOT_THRESHOLD;
@@ -126,15 +121,7 @@ export function buildGrowthChartConfig(
       tooltip: {
         callbacks: {
           title: function (context: any) {
-            const date = fullDates[context[0].dataIndex];
-            if (date) {
-              return parseChartDate(date).toLocaleDateString('zh-TW', {
-                year: 'numeric',
-                month: 'long',
-                day: 'numeric',
-              });
-            }
-            return formatTick(context[0].parsed.x, 0);
+            return tooltipDate(fullDates[context[0].dataIndex], context[0].parsed.x, parseChartDate);
           },
           label: function (context: any) {
             // Points are {x, y} objects, so the value is parsed.y, not raw.
@@ -156,35 +143,7 @@ export function buildGrowthChartConfig(
           color: 'rgba(0, 0, 0, 0.05)',
         },
       },
-      x: {
-        type: 'linear' as const,
-        min: xMin,
-        max: xMax,
-        afterBuildTicks: (axis: any) => {
-          const ctx = axis.ctx as CanvasRenderingContext2D | undefined;
-          const font = toFont(axis.options?.ticks?.font);
-          const measure = (label: string) => {
-            if (!ctx) return label.length * font.size * 0.6;
-            ctx.save();
-            ctx.font = font.string;
-            const w = ctx.measureText(label).width;
-            ctx.restore();
-            return w;
-          };
-          const fitted = fitMonthTicks(xMin, xMax, axis.width, measure);
-          stepMonths = fitted.stepMonths;
-          axis.ticks = fitted.ticks.map((value) => ({ value }));
-        },
-        ticks: {
-          callback: function (value: any) {
-            return formatTick(Number(value), stepMonths);
-          },
-          maxRotation: 0,
-        },
-        grid: {
-          display: false,
-        },
-      },
+      x: buildDateAxis(xMin, xMax),
     },
   };
 

@@ -267,6 +267,7 @@ export const en = {
     range1Y: '1Y',
     range3Y: '3Y',
     rangeAll: 'All',
+    total: 'Total',
   },
 
   // Allocation Settings
