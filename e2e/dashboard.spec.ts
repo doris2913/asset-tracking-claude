@@ -4,6 +4,7 @@ import {
   expectAxisLabelsFit,
   expectNoBrokenNumbers,
   openDashboard,
+  plotSpan,
   pointAt,
   saveShot,
   settledText,
@@ -36,8 +37,9 @@ test('asset growth chart: every range draws readable dates and real values', asy
     await saveShot(card, testInfo, `growth-${range.key}`);
 
     // Point at several places along the line; each tooltip must show money.
-    for (const fx of [0.15, 0.4, 0.65, 0.9]) {
-      await pointAt(page, canvas, fx);
+    const span = await plotSpan(canvas, texts);
+    for (const fx of [0.05, 0.35, 0.65, 0.95]) {
+      await pointAt(page, canvas, span, fx);
       const shown = await settledText(canvas);
       expectNoBrokenNumbers(shown, `${where}, tooltip at ${Math.round(fx * 100)}%`);
       const lines = shown.map((t) => t.text).filter((t) => t.includes(': '));

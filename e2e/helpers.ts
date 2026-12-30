@@ -80,12 +80,26 @@ export async function expectAxisLabelsFit(canvas: Locator, texts: DrawnText[], p
   return row.map((t) => t.text);
 }
 
-/** Taps (phones) or hovers (desktop) at a fraction of the canvas width. */
-export async function pointAt(page: Page, canvas: Locator, fx: number, fy = 0.55) {
+const MONEY = /^-?(NT|US)?\$\s?-?[\d,]+$/;
+
+/**
+ * Left and right edges of the plotting area, in CSS pixels from the canvas's
+ * left edge: right of the y-axis money labels, up to the canvas's right edge.
+ * Chart.js ignores taps outside this area, so the tests point inside it.
+ */
+export async function plotSpan(canvas: Locator, texts: DrawnText[]) {
+  const width = await canvas.evaluate((el) => (el as HTMLCanvasElement).clientWidth);
+  const yLabels = texts.filter((t) => MONEY.test(t.text));
+  const left = yLabels.length > 0 ? Math.max(...yLabels.map((t) => t.right)) + 8 : width * 0.25;
+  return { left, right: width - 4 };
+}
+
+/** Taps (phones) or hovers (desktop) at a fraction of the plotting area. */
+export async function pointAt(page: Page, canvas: Locator, span: { left: number; right: number }, fx: number, fy = 0.55) {
   await canvas.scrollIntoViewIfNeeded();
   const box = await canvas.boundingBox();
   if (!box) throw new Error('chart canvas has no box');
-  const x = box.x + box.width * fx;
+  const x = box.x + span.left + (span.right - span.left) * fx;
   const y = box.y + box.height * fy;
   const touch = await page.evaluate(() => navigator.maxTouchPoints > 0);
   if (touch) await page.touchscreen.tap(x, y);
