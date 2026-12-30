@@ -30,3 +30,44 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  # Opens the built site in real browsers at iPhone and desktop sizes, switches
+  # the chart ranges, taps the charts and checks what is drawn. A failure here
+  # means something would look broken on her phone, so it blocks the PR.
+  browser:
+    name: Browser test (iPhone + desktop)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - run: npm ci
+
+      - name: Install browsers (WebKit like Safari, and Chromium)
+        run: npx playwright install --with-deps webkit chromium
+
+      - name: Build the site
+        run: npm run build
+
+      - name: Run browser tests
+        run: npx playwright test
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-screenshots
+          path: e2e-screenshots/
+          if-no-files-found: ignore
+
+      - name: Upload failure details
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-test-results
+          path: test-results/
+          if-no-files-found: ignore

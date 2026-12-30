@@ -42,3 +42,8 @@ next-env.d.ts
 
 # local data
 /local_resources/
+
+# Browser tests
+/test-results/
+/playwright-report/
+/e2e-screenshots/
