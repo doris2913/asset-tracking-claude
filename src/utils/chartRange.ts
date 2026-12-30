@@ -50,21 +50,15 @@ export function selectChartIndices(dates: string[], range: ChartRange): number[]
   return indices;
 }
 
-/**
- * Tick positions at the first day of a month, spaced so the axis shows about
- * eight labels at most. Returns timestamps within [min, max].
- */
-export function monthTicks(min: number, max: number): { ticks: number[]; stepMonths: number } {
-  if (!(max > min)) return { ticks: [min], stepMonths: 1 };
-  const start = new Date(min);
-  const end = new Date(max);
-  const spanMonths =
-    (end.getFullYear() - start.getFullYear()) * 12 + (end.getMonth() - start.getMonth());
-  const steps = [1, 2, 3, 6, 12, 24, 60];
-  const stepMonths = steps.find((s) => spanMonths / s <= 8) ?? 120;
+const STEP_MONTHS = [1, 2, 3, 6, 12, 24, 60, 120];
+const MAX_TICKS = 8;
+// Space kept between two neighbouring tick labels, in pixels.
+export const TICK_LABEL_GAP = 12;
 
-  const ticks: number[] = [];
-  // First month start on or after min, aligned to the step (Jan-based).
+/** First-of-month timestamps within [min, max], every `stepMonths` months (Jan-aligned). */
+export function monthTicksForStep(min: number, max: number, stepMonths: number): number[] {
+  if (!(max > min)) return [];
+  const start = new Date(min);
   const cursor = new Date(start.getFullYear(), start.getMonth(), 1);
   if (cursor.getTime() < min) cursor.setMonth(cursor.getMonth() + 1);
   while (cursor.getMonth() % Math.min(stepMonths, 12) !== 0) {
@@ -75,14 +69,62 @@ export function monthTicks(min: number, max: number): { ticks: number[]; stepMon
       cursor.setFullYear(cursor.getFullYear() + 1);
     }
   }
+  const ticks: number[] = [];
   while (cursor.getTime() <= max) {
     ticks.push(cursor.getTime());
     cursor.setMonth(cursor.getMonth() + stepMonths);
   }
-  // Too short for month labels (e.g. two snapshots a few days apart):
-  // label the two ends with full dates instead.
-  if (ticks.length < 2) return { ticks: [min, max], stepMonths: 0 };
-  return { ticks, stepMonths };
+  return ticks;
+}
+
+/** True when no two neighbouring labels overlap on an axis `widthPx` wide. */
+export function ticksFit(
+  ticks: number[],
+  labelWidths: number[],
+  min: number,
+  max: number,
+  widthPx: number,
+  gap: number = TICK_LABEL_GAP
+): boolean {
+  if (!(max > min) || !Number.isFinite(widthPx)) return true;
+  const px = (v: number) => ((v - min) / (max - min)) * widthPx;
+  for (let i = 0; i + 1 < ticks.length; i++) {
+    const space = px(ticks[i + 1]) - px(ticks[i]);
+    if (space < (labelWidths[i] + labelWidths[i + 1]) / 2 + gap) return false;
+  }
+  return true;
+}
+
+/**
+ * Pick month ticks that fit the axis: the smallest step whose labels don't
+ * overlap at `widthPx`, with at most eight labels. `measure` returns a
+ * label's drawn width in pixels (the chart's own font in the browser).
+ */
+export function fitMonthTicks(
+  min: number,
+  max: number,
+  widthPx: number,
+  measure: (label: string) => number
+): { ticks: number[]; stepMonths: number } {
+  if (!(max > min)) return { ticks: [min], stepMonths: 0 };
+  for (const step of STEP_MONTHS) {
+    const ticks = monthTicksForStep(min, max, step);
+    if (ticks.length < 2) continue;
+    if (ticks.length > MAX_TICKS) continue;
+    const widths = ticks.map((v) => measure(formatTick(v, step)));
+    if (ticksFit(ticks, widths, min, max, widthPx)) return { ticks, stepMonths: step };
+  }
+  // Too short for two month labels (e.g. snapshots a few days apart):
+  // label the two ends with full dates, or only the newest if both don't fit.
+  const ends = [min, max];
+  const widths = ends.map((v) => measure(formatTick(v, 0)));
+  if (ticksFit(ends, widths, min, max, widthPx)) return { ticks: ends, stepMonths: 0 };
+  return { ticks: [max], stepMonths: 0 };
+}
+
+/** Month ticks for a wide axis (about eight labels at most). */
+export function monthTicks(min: number, max: number): { ticks: number[]; stepMonths: number } {
+  return fitMonthTicks(min, max, Number.POSITIVE_INFINITY, () => 0);
 }
 
 export function formatTick(value: number, stepMonths: number): string {

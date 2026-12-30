@@ -1,12 +1,13 @@
 // Builds the Chart.js data and options for the asset growth chart.
 // Kept free of React so it can be tested with a real Chart.js instance.
+import { toFont } from 'chart.js/helpers';
 import { ChartDataPoint, Currency } from '@/types';
 import { formatCurrency } from '@/utils/calculations';
 import {
   ChartRange,
   POINT_DOT_THRESHOLD,
+  fitMonthTicks,
   formatTick,
-  monthTicks,
   parseChartDate,
   selectChartIndices,
 } from '@/utils/chartRange';
@@ -53,7 +54,9 @@ export function buildGrowthChartConfig(
   const xs = indices.map((i) => parseChartDate(series.snapshotValues[i].date).getTime());
   const xMin = xs.length > 0 ? xs[0] : 0;
   const xMax = xs.length > 0 ? xs[xs.length - 1] : 0;
-  const { ticks: tickValues, stepMonths } = monthTicks(xMin, xMax);
+  // Chosen when the axis knows its pixel width (see afterBuildTicks), so
+  // labels never overlap on a narrow phone screen.
+  let stepMonths = 1;
 
   // Many points: lines only, values still shown on hover.
   const showDots = indices.length <= POINT_DOT_THRESHOLD;
@@ -158,7 +161,19 @@ export function buildGrowthChartConfig(
         min: xMin,
         max: xMax,
         afterBuildTicks: (axis: any) => {
-          axis.ticks = tickValues.map((value) => ({ value }));
+          const ctx = axis.ctx as CanvasRenderingContext2D | undefined;
+          const font = toFont(axis.options?.ticks?.font);
+          const measure = (label: string) => {
+            if (!ctx) return label.length * font.size * 0.6;
+            ctx.save();
+            ctx.font = font.string;
+            const w = ctx.measureText(label).width;
+            ctx.restore();
+            return w;
+          };
+          const fitted = fitMonthTicks(xMin, xMax, axis.width, measure);
+          stepMonths = fitted.stepMonths;
+          axis.ticks = fitted.ticks.map((value) => ({ value }));
         },
         ticks: {
           callback: function (value: any) {

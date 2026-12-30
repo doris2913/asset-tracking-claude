@@ -11,6 +11,7 @@ import {
   PointElement,
   Tooltip,
 } from 'chart.js';
+import { toFont } from 'chart.js/helpers';
 import { ChartDataPoint } from '@/types';
 import { ChartRange } from '@/utils/chartRange';
 import { buildGrowthChartConfig } from '@/utils/growthChartConfig';
@@ -53,7 +54,7 @@ const colors = {
   movingAverage1Y: '#ef4444',
 };
 
-function renderChart(range: ChartRange) {
+function renderChart(range: ChartRange, width = 800, height = 400, dpr = 1) {
   const { data, options, indices, showDots } = buildGrowthChartConfig(
     sampleSeries(),
     range,
@@ -61,12 +62,23 @@ function renderChart(range: ChartRange) {
     labels,
     colors
   );
-  const canvas = createCanvas(800, 400);
-  const chart = new Chart(canvas.getContext('2d') as any, {
+  // Canvas buffer at device pixels; Chart.js lays out in CSS pixels.
+  const canvas = createCanvas(width * dpr, height * dpr);
+  const ctx = canvas.getContext('2d') as any;
+  ctx.scale(dpr, dpr);
+  const chart = new Chart(ctx, {
     type: 'line',
     data,
-    options: { ...options, responsive: false, animation: false, devicePixelRatio: 1 } as any,
+    options: {
+      ...options,
+      responsive: false,
+      animation: false,
+      devicePixelRatio: 1,
+      // On a phone the browser lays the chart out at its CSS width.
+      onResize: undefined,
+    } as any,
   });
+  if (chart.width !== width) chart.resize(width, height);
   return { chart, canvas, indices, showDots };
 }
 
@@ -141,4 +153,52 @@ describe('asset growth chart rendered with Chart.js', () => {
     expect(new Set(months).size).toBe(months.length);
     expect(series[indices[indices.length - 1]].date).toBe('2026-12-30');
   });
+
+  // Label boxes drawn on the date axis, from the chart's own font metrics.
+  function axisLabelBoxes(chart: Chart) {
+    const scale = chart.scales.x;
+    const ctx = chart.ctx;
+    ctx.save();
+    ctx.font = toFont((scale.options as any).ticks.font).string;
+    const boxes = scale.ticks.map((t) => {
+      const center = scale.getPixelForValue(t.value);
+      const w = ctx.measureText(String(t.label)).width;
+      return { label: String(t.label), left: center - w / 2, right: center + w / 2 };
+    });
+    ctx.restore();
+    return boxes;
+  }
+
+  const sizes = [
+    { name: 'phone', width: 375, height: 320, dpr: 3 },
+    { name: 'small-phone', width: 300, height: 300, dpr: 3 },
+    { name: 'desktop', width: 800, height: 400, dpr: 1 },
+  ];
+  for (const size of sizes) {
+    for (const range of ['1y', '3y', 'all'] as ChartRange[]) {
+      it(`date labels never overlap on ${size.name} (${range})`, () => {
+        const { chart, canvas } = renderChart(range, size.width, size.height, size.dpr);
+        const boxes = axisLabelBoxes(chart);
+        expect(boxes.length).toBeGreaterThanOrEqual(2);
+        for (let i = 0; i + 1 < boxes.length; i++) {
+          // at least a few pixels of space between neighbouring labels
+          expect(boxes[i + 1].left - boxes[i].right).toBeGreaterThanOrEqual(4);
+        }
+        for (const b of boxes) {
+          expect(b.left).toBeGreaterThanOrEqual(0);
+          expect(b.right).toBeLessThanOrEqual(size.width);
+        }
+        if (process.env.CHART_PNG_DIR) {
+          // draw a hovered tooltip too, then save at device resolution
+          hover(chart, chart.getDatasetMeta(0).data.length - 1);
+          writeFileSync(
+            `${process.env.CHART_PNG_DIR}/${size.name}-${range}.png`,
+            canvas.toBuffer('image/png')
+          );
+          console.log(size.name, range, boxes.map((b) => b.label).join(' '));
+        }
+        chart.destroy();
+      });
+    }
+  }
 });
