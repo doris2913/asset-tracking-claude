@@ -5,6 +5,7 @@ import Navigation from '@/components/Navigation';
 import AssetList from '@/components/AssetList';
 import AssetForm from '@/components/AssetForm';
 import StockSplitForm from '@/components/StockSplitForm';
+import StockSplitLog from '@/components/StockSplitLog';
 import Modal from '@/components/Modal';
 import { useAssetData } from '@/hooks/useAssetData';
 import { fetchMultipleStockPrices, fetchExchangeRate, API_SOURCE_CONFIG, ProgressCallback } from '@/lib/stockPriceManager';
@@ -23,6 +24,9 @@ export default function AssetsPage() {
     updateAsset,
     deleteAsset,
     applyStockSplit,
+    stockSplitEvents,
+    updateStockSplit,
+    deleteStockSplit,
     updateStockPricesWithMA,
     updateFundNavs,
     updateExchangeRate,
@@ -317,6 +321,19 @@ export default function AssetsPage() {
             onStockSplit={handleStockSplit}
           />
         </div>
+
+        {/* Stock split history */}
+        {stockSplitEvents.length > 0 && (
+          <div className="card mt-6">
+            <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">{t.stockSplit.logTitle}</h2>
+            <StockSplitLog
+              events={stockSplitEvents}
+              assets={currentAssets.assets}
+              onUpdate={updateStockSplit}
+              onDelete={deleteStockSplit}
+            />
+          </div>
+        )}
       </main>
 
       {/* Asset Form Modal */}

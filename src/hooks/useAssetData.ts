@@ -23,6 +23,7 @@ import {
 import { savePreviousCopy, getPreviousCopy, clearPreviousCopy } from '@/lib/backup';
 import { mergeStockPrices } from '@/utils/stockHistory';
 import { ASSET_DATA_STORAGE_KEY } from '@/lib/storageKeys';
+import { deleteSplit, editSplit } from '@/utils/stockSplits';
 
 // Settings that hold personal API keys; never written into exported backups.
 const SECRET_SETTING_KEYS = ['alphaVantageApiKey', 'finnhubApiKey', 'fmpApiKey'] as const;
@@ -255,6 +256,52 @@ export function useAssetData() {
     [setData]
   );
 
+  // Fix a recorded split's date or ratio. Current shares change only when
+  // adjustShares is true (the form shows the exact before/after numbers).
+  const updateStockSplit = useCallback(
+    (id: string, changes: { date: string; ratio: number }, adjustShares: boolean) => {
+      setData((prev) => {
+        const out = editSplit(
+          { assets: prev.currentAssets.assets, stockSplitEvents: prev.stockSplitEvents || [] },
+          id,
+          changes,
+          adjustShares
+        );
+        const assetsChanged = out.assets !== prev.currentAssets.assets;
+        return {
+          ...prev,
+          currentAssets: assetsChanged
+            ? { ...prev.currentAssets, assets: out.assets, lastModified: new Date().toISOString() }
+            : prev.currentAssets,
+          stockSplitEvents: out.stockSplitEvents,
+        };
+      });
+    },
+    [setData]
+  );
+
+  // Delete a recorded split. Current shares go back only when revertShares is true.
+  const deleteStockSplit = useCallback(
+    (id: string, revertShares: boolean) => {
+      setData((prev) => {
+        const out = deleteSplit(
+          { assets: prev.currentAssets.assets, stockSplitEvents: prev.stockSplitEvents || [] },
+          id,
+          revertShares
+        );
+        const assetsChanged = out.assets !== prev.currentAssets.assets;
+        return {
+          ...prev,
+          currentAssets: assetsChanged
+            ? { ...prev.currentAssets, assets: out.assets, lastModified: new Date().toISOString() }
+            : prev.currentAssets,
+          stockSplitEvents: out.stockSplitEvents,
+        };
+      });
+    },
+    [setData]
+  );
+
   // Create a manual snapshot
   const createManualSnapshot = useCallback(
     (notes?: string) => {
@@ -404,6 +451,8 @@ export function useAssetData() {
     // Stock split
     stockSplitEvents: data.stockSplitEvents || [],
     applyStockSplit,
+    updateStockSplit,
+    deleteStockSplit,
 
     // Asset operations
     addAsset,
