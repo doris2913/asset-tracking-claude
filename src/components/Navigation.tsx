@@ -41,6 +41,7 @@ export default function Navigation() {
       { href: '/assets', label: t.nav.assets, icon: '💼' },
       { href: '/details', label: t.nav.details, icon: '📋' },
       { href: '/snapshots', label: t.nav.snapshots, icon: '📸' },
+      { href: '/review', label: t.nav.review, icon: '🗓️' },
     ],
     wishlist: [
       { href: '/wishlist', label: t.nav.wishlistItems, icon: '📝' },
