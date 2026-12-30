@@ -35,21 +35,10 @@ jobs:
   # the chart ranges, taps the charts and checks what is drawn. A failure here
   # means something would look broken on her phone, so it blocks the PR.
   browser:
-    name: Browser test (iPhone + desktop) ${{ matrix.chart_src }}
+    name: Browser test (iPhone + desktop)
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        # TEMPORARY: also run against the chart code from before PR #57 and #58
-        chart_src: [current, 8c81efa, 9017ecd]
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Use old chart code (temporary check)
-        if: matrix.chart_src != 'current'
-        run: rm -rf src && git checkout ${{ matrix.chart_src }} -- src
 
       - uses: actions/setup-node@v4
         with:
