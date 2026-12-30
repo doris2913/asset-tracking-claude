@@ -263,6 +263,10 @@ export const en = {
     currentValue: 'Current Value',
     movingAverage3M: '3-Month Moving Average',
     movingAverage1Y: '1-Year Moving Average',
+    rangeLabel: 'Time range',
+    range1Y: '1Y',
+    range3Y: '3Y',
+    rangeAll: 'All',
   },
 
   // Allocation Settings
